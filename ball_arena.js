@@ -47,7 +47,7 @@
   if(!active)return;
   if(fight){if(!fight.done)return;host.BallAudio?.stop();fight.dispose();fight=null;}countdown=countdownNumber=0;
   screen='lobby';result=null;replayAt=Infinity;refreshRows();
-  host.BallView.showLobby({modes:[...modes.values()],mode,slots,findRow,rows,speed,auto,error,gems:host.InventorySystem.quantity('gems'),potion:speedPotion()});
+  host.BallView.showLobby({modes:[...modes.values()],mode,slots,findRow,rows,speed,auto,error,gems:host.InventorySystem.quantity('gems'),potion:speedPotion(),rewardContext:bridge.rewardContext?.()||{}});
  }
  function speedPotion(){return host.InventorySystem?.combatTurnMs(2000)===1000;}
  function actualSpeed(){return speedPotion()?2:speed;}

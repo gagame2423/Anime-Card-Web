@@ -8,7 +8,7 @@
   Object.freeze({id:'senzu_bean',name:'Senzu Bean',type:'exp_food',tier:'epic',icon:'🫘',image:'assets/items/sbean.png',baseExp:2500,description:'2,500 base EXP × your EXP Multiplier. Namek Portal rewards; also used to evolve Gohan and Frieza.'}),
   Object.freeze({id:'star_orb',name:'Star Orb',type:'exp_food',tier:'epic',icon:'🌟',image:'assets/items/starorb.png',baseExp:1000,description:'1,000 base EXP × your EXP Multiplier. Infinity wave clears and personal weekly rewards.'}),
   Object.freeze({id:'spooky_candy',name:'Spooky Candy',type:'exp_food',tier:'rare',icon:'🍬',image:'assets/items/spcandy.png',baseExp:1000,description:'1,000 base EXP × your EXP Multiplier. Spooky Shop: 100 Spooky Coins.'}),
-  Object.freeze({id:'bread',name:'Bread',type:'exp_food',tier:'common',icon:'🍞',image:'assets/items/bread.png',baseExp:25,description:'25 base EXP × your EXP Multiplier. Win any real battle mode to receive 1–3 Bread. Sandbox excluded.'})
+  Object.freeze({id:'bread',name:'Bread',type:'exp_food',tier:'common',icon:'🍞',image:'assets/items/bread.png',baseExp:25,description:'25 base EXP × your EXP Multiplier. Win eligible Arena, Raid, Boss Event, Rift, Spooky Hunt, Time Trial or Ball battles to receive 1–3 base Bread.'})
  ]),byId=new Map(FOODS.map(food=>[food.id,food]));
  let bridge={},ui=null,cardId='',selected=new Map(),busy=false,blocked=false;
  function register(){for(const food of FOODS)host.InventorySystem.registerItem(food);}

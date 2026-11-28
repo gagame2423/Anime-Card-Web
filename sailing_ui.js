@@ -89,6 +89,7 @@
   ${has?`<section class="ss-resume-tile"><div><span class="ss-kicker">${s.phase==='finished'?'LAST VOYAGE':'SAVED VOYAGE'}</span><h3>${esc(p.name)} · Day ${s.day}</h3><p>Lv. ${p.level} · ${fmt(p.hp)} Ship HP · ${s.difficulty.toFixed(2)} difficulty · ${fmt(p.bounty)} Bounty</p></div><span class="ss-status-seal">${s.phase==='finished'?(s.result.won?'VICTORY':'ENDED'):'RESUMABLE'}</span></section>`:''}
   ${loadError?`<p class="ss-warning">${esc(loadError)}</p>`:''}
   <div class="ss-harbor-actions">${has?btn('resume',s.phase==='finished'?'View voyage result':'Resume voyage','','play','ss-button ss-primary'):''}${btn('new','New voyage','','anchor','ss-button '+(!has?'ss-primary':''))}</div>
+  <section data-sailing-rewards class="reward-preview"></section>
   <p class="ss-harbor-note">Draft a Secret captain. Recruit and forge your crew. Finish the voyage to earn Treasure Chests for Storage.</p>
   <div class="ss-harbor-secondary">${btn('guide','Captain’s guide','','guide','ss-button ss-button--small')}${btn('settings','Controls','','wheel','ss-button ss-button--small')}${btn('exit','Return to Home','','exit','ss-button ss-button--small')}</div></div>`;
  }
@@ -256,6 +257,7 @@
    }
    activePanel=name;root.dataset.panel=name;overlay.hidden=false;
    overlay.innerHTML=`<section class="ss-panel ${wide?'ss-panel--wide':''} ${name==='harbor'?'ss-panel--harbor':''} ${name==='combat'?'ss-panel--combat':''}" role="region" aria-label="${esc(name)}"><div class="ss-panel-scroll">${content}</div></section>`;
+   if(name==='harbor')host.RewardPreview?.render(overlay.querySelector('[data-sailing-rewards]'),host.RewardPreview.sailing(),{title:'Voyage Placement Rewards',note:'Rank determines the number of locked Treasure Chests. No Drop Multiplier.'});
    const scrollbox=overlay.querySelector('.ss-panel-scroll');if(scrollbox)scrollbox.scrollTop=scroll;
    if(same)for(const details of overlay.querySelectorAll('details'))if(opened.includes(details.querySelector('summary')?.textContent))details.open=true;
    if(name==='combat'){

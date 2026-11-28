@@ -8,6 +8,9 @@
   const AKATSUKI_KEY=Object.freeze({id:'akatsuki_raid_key',name:'Akatsuki Raid Key',type:'ticket',icon:'🗝️',tier:'secret',description:'One Akatsuki Raid entry. 30% chance on any Time Trial victory with a Ninja in the starting lineup.'});
   const SHIBUYA_CARDS=Object.freeze(['jogo','haruta']);
   const SECRET_IDS = Object.freeze(['raid-secret-ace', 'raid-secret-marco', 'raid-secret-mihawk']);
+  const MARINE_KEY_RATE=.10,FATE_KEY_RATE=.50,AKATSUKI_KEY_RATE=.30;
+  const SECRET_WEIGHTS=Object.freeze([.55,.35,.10]);
+  const REWARD_CARDS=Object.freeze([...SECRET_IDS,...SHIBUYA_CARDS,'pain']);
   const TYPES = Object.freeze({ marine_fort: Object.freeze({ name: 'Marine Ford Raid', coinName:'Marine Ford Raid Coins', keyId: KEY_ITEM.id,
     enemies: Object.freeze([
       ["starter-epic", 3000, 5000, 175, 300],
@@ -65,15 +68,16 @@
     if (!object(v) || v.version !== 1 || !object(v.types) || !object(v.claimedSecrets)) return false;
     if (Object.keys(v.types).some(type => !savedType(type)) || !object(v.types.marine_fort)) return false;
     for (const entry of Object.values(v.types)) if (!integer(entry.coins) || !integer(entry.wins) || !integer(entry.upgradeLevel, 0, 100) || !integer(entry.difficulty, 1, 1000)) return false;
-    if (Object.entries(v.claimedSecrets).some(([id, flag]) => ![...SECRET_IDS,...SHIBUYA_CARDS,'pain'].includes(id) || typeof flag !== 'boolean')) return false;
+    if (Object.entries(v.claimedSecrets).some(([id, flag]) => !REWARD_CARDS.includes(id) || typeof flag !== 'boolean')) return false;
     if (v.activeAttempt !== null && !validAttempt(v.activeAttempt)) return false;
     const p = v.pendingReward;
     if (p === null) return true;
     if (!validAttempt(p) || !object(v.types[p.type]) || !v.activeAttempt || p.id !== v.activeAttempt.id || p.type !== v.activeAttempt.type || p.difficulty !== v.activeAttempt.difficulty || p.startedAt !== v.activeAttempt.startedAt) return false;
+    if(p.cardRewardVersion!==undefined&&p.cardRewardVersion!==2)return false;
     const range = coinRange(p.difficulty);
     if ('baseCoins' in p || 'dropMultiplier' in p) {
       if (!integer(p.baseCoins, range.min, range.max) || typeof p.dropMultiplier !== 'number' || !Number.isFinite(p.dropMultiplier) || p.dropMultiplier < 1 || p.dropMultiplier > host.InventorySystem.MAX_KNOWN_DROP_MULTIPLIER) return false;
-      const exact = p.baseCoins * p.dropMultiplier;
+      const exact = Number((p.baseCoins * p.dropMultiplier).toFixed(8));
       if (!integer(p.coins, Math.floor(exact), Math.ceil(exact))) return false;
     } else if (!integer(p.coins, range.min, range.max)) return false;
     if(p.item!==undefined && p.item!==null && (!rewardItemId(p.type)||!object(p.item)||p.item.id!==rewardItemId(p.type)||!integer(p.item.quantity,1,Math.ceil(host.InventorySystem.MAX_KNOWN_DROP_MULTIPLIER))))return false;
@@ -91,8 +95,8 @@
   function commitPending() {
     const p = data.pendingReward;
     if (!p) return null;
-    if (p.secret && bridge.grantSecret?.(p.secret) !== true) throw new Error('Chưa thể lưu thẻ Raid. Phần thưởng sẽ được khôi phục ở lần tải sau.');
-    for(const card of p.cards||[])if(bridge.grantSecret?.(card)!==true)throw new Error('Chưa thể lưu thẻ Raid. Phần thưởng đang chờ khôi phục.');
+    if (p.secret && bridge.grantSecret?.(p.secret,p.id,p.cardRewardVersion) !== true) throw new Error('Chưa thể lưu thẻ Raid. Phần thưởng sẽ được khôi phục ở lần tải sau.');
+    for(const card of p.cards||[])if(bridge.grantSecret?.(card,p.id,p.cardRewardVersion)!==true)throw new Error('Chưa thể lưu thẻ Raid. Phần thưởng đang chờ khôi phục.');
     if(p.item&&!host.InventorySystem.grantOnce('raid_'+p.type,p.id,p.item.id,p.item.quantity))throw new Error('Chưa thể lưu vật phẩm Raid. Phần thưởng đang chờ khôi phục.');
     const previous = JSON.parse(JSON.stringify(data)), entry = data.types[p.type];
     const granted = Math.min(p.coins, Number.MAX_SAFE_INTEGER - entry.coins);
@@ -105,7 +109,6 @@
   }
   function configure(options = {}) {
     bridge = options;
-    for (const id of [...SECRET_IDS,...SHIBUYA_CARDS,'pain']) if (bridge.hasSecret?.(id)) data.claimedSecrets[id] = true;
     persist();
     if (data.pendingReward) { try { commitPending(); } catch (e) { console.warn(e.message); } }
   }
@@ -149,17 +152,24 @@
   }
   function rollSecret(d, random = Math.random) {
     if (randomUnit(random) >= secretChance(d)) return null;
-    const pick = randomUnit(random), cardId = SECRET_IDS[pick < .55 ? 0 : pick < .90 ? 1 : 2];
-    // Owned results remain misses; never reweight the specified 55/35/10 split.
-    if (data.claimedSecrets[cardId] || bridge.hasSecret?.(cardId)) return null;
+    const pick=randomUnit(random),cardId=SECRET_IDS[pick<SECRET_WEIGHTS[0]?0:pick<SECRET_WEIGHTS[0]+SECRET_WEIGHTS[1]?1:2];
+    // Repeatable drop, including new mutation variants of previously owned cards.
+    // Per-attempt receipts in the account save prevent duplicate recovery grants.
     const mutationIds = (bridge.rollMutations?.() || []).map(m => typeof m === 'string' ? m : m.id);
     return { cardId, mutationIds };
   }
   function akatsukiChances(d){const t=(difficulty(d)-1)/999;return {mangekyo_eye:.0003+(.03-.0003)*t,pain:.0005+(.05-.0005)*t};}
   function shibuyaChances(d){const t=(difficulty(d)-1)/999;return {jogo:.0031+.0279*t,haruta:.052+.468*t,equipment_cursed_finger:.001+.009*t};}
+  function dropTable(type,d){
+    if(type==='marine_fort')return SECRET_IDS.map((id,i)=>({kind:'card',id,chance:secretChance(d)*SECRET_WEIGHTS[i],note:'One weighted Secret roll per victory · repeatable'}));
+    if(type==='shibuya'){const rates=shibuyaChances(d);return [...SHIBUYA_CARDS.map(id=>({kind:'card',id,chance:rates[id],note:'Independent victory roll · repeatable'})),{kind:'item',id:rewardItemId(type),chance:rates.equipment_cursed_finger}];}
+    if(type==='akatsuki'){const rates=akatsukiChances(d);return [{kind:'card',id:'pain',chance:rates.pain},{kind:'item',id:rewardItemId(type),chance:rates.mangekyo_eye}];}
+    if(type==='holy_grail')return [{kind:'item',id:rewardItemId(type),chance:excaliburChance(d)}];
+    return [];
+  }
   function rollShibuyaCards(d,random){
     const chances=shibuyaChances(d),cards=[];
-    for(const cardId of SHIBUYA_CARDS)if(randomUnit(random)<chances[cardId]&&!data.claimedSecrets[cardId]&&!bridge.hasSecret?.(cardId))cards.push({cardId,mutationIds:(bridge.rollMutations?.()||[]).map(m=>typeof m==='string'?m:m.id)});
+    for(const cardId of SHIBUYA_CARDS)if(randomUnit(random)<chances[cardId])cards.push({cardId,mutationIds:(bridge.rollMutations?.()||[]).map(m=>typeof m==='string'?m:m.id)});
     return cards;
   }
   function finish(battle, won, random = Math.random) {
@@ -174,7 +184,7 @@
     if (!won) { const previous = data.activeAttempt; data.activeAttempt = null; if (!persist()) { data.activeAttempt = previous; throw new Error('Không thể lưu kết quả Raid.'); } run.completed = true; return { won: false, coins: 0, secret: null, type: run.type, difficulty: run.difficulty }; }
     const range = coinRange(run.difficulty);
     const baseCoins = range.min + Math.floor(randomUnit(random) * (range.max - range.min + 1));
-    data.pendingReward = { ...data.activeAttempt, baseCoins, dropMultiplier: host.InventorySystem.getDropMultiplier(battle), coins: host.InventorySystem.scaleDrop(baseCoins, random, battle), secret: run.type==='marine_fort'?rollSecret(run.difficulty, random):null };
+    data.pendingReward = { ...data.activeAttempt, cardRewardVersion:2, baseCoins, dropMultiplier: host.InventorySystem.getDropMultiplier(battle), coins: host.InventorySystem.scaleDrop(baseCoins, random, battle), secret: run.type==='marine_fort'?rollSecret(run.difficulty, random):null };
     if(run.type==='akatsuki')data.pendingReward.cards=randomUnit(random)<akatsukiChances(run.difficulty).pain?[{cardId:'pain',raidReceipt:run.id,mutationIds:(bridge.rollMutations?.()||[]).map(m=>typeof m==='string'?m:m.id)}]:[];
     if(run.type==='shibuya')data.pendingReward.cards=rollShibuyaCards(run.difficulty,random);
     if(rewardItemId(run.type))data.pendingReward.item=randomUnit(random)<(run.type==='akatsuki'?akatsukiChances(run.difficulty).mangekyo_eye:run.type==='shibuya'?shibuyaChances(run.difficulty).equipment_cursed_finger:excaliburChance(run.difficulty))?{id:rewardItemId(run.type),quantity:1}:null;
@@ -186,12 +196,12 @@
     const run=battle?.trial;
     if(!run?.completed||!won||!run.ninjaLineup||run.reason==='save-error'||!host.TimeTrialSystem.isMode(battle.mode)||host.SandboxSystem?.active||host.PvPSystem?.active||battle.sandbox||battle.pvp)return {quantity:0};
     if(run.akatsukiKey)return run.akatsukiKey;
-    const quantity=randomUnit(random)<.30?host.InventorySystem.scaleDrop(1,random,battle):0;
+    const quantity=run.akatsukiKeyQuote ?? (run.akatsukiKeyQuote=randomUnit(random)<AKATSUKI_KEY_RATE?host.InventorySystem.scaleDrop(1,random,battle):0);
     if(quantity&&!host.InventorySystem.grantOnce('trial_akatsuki',run.id,AKATSUKI_KEY.id,quantity))return {quantity:0,error:'Unable to save Akatsuki Raid Key.'};
     return run.akatsukiKey={quantity};
   }
   function rollKey(mode, random = Math.random, battle = null) {
-    if (!['1v1', '4v4'].includes(mode) || randomUnit(random) >= .10) return false;
+    if (host.SandboxSystem?.active||battle?.sandbox||battle?.pvp||!['1v1', '4v4'].includes(mode) || randomUnit(random) >= MARINE_KEY_RATE) return false;
     return host.InventorySystem.grant(KEY_ITEM.id, host.InventorySystem.scaleDrop(1, random, battle));
   }
   // Chỉ trận thường hoàn tất mới nhận Key; không cấp thưởng cho Online PvP.
@@ -206,9 +216,9 @@
   }
   const fateReceipts=new WeakMap();
   function rollFateKey(battle,victim,source,random=Math.random){
-    if(host.SandboxSystem?.active||!['1v1','4v4'].includes(battle?.mode)||!battle.enemyTeam?.includes(victim)||!battle.playerTeam?.includes(source)||victim?.isClone||victim?.isSummoned||victim?.isTemporaryAlly||!host.CategorySystem.has(victim,'Fate'))return 0;
+    if(host.SandboxSystem?.active||host.PvPSystem?.active||battle?.pvp||battle?.sandbox||!['1v1','4v4'].includes(battle?.mode)||!battle.enemyTeam?.includes(victim)||!battle.playerTeam?.includes(source)||victim?.isClone||victim?.isSummoned||victim?.isTemporaryAlly||!host.CategorySystem.has(victim,'Fate'))return 0;
     let seen=fateReceipts.get(battle);if(!seen){seen=new WeakSet();fateReceipts.set(battle,seen);}if(seen.has(victim))return 0;seen.add(victim);
-    if(randomUnit(random)>=.50)return 0;
+    if(randomUnit(random)>=FATE_KEY_RATE)return 0;
     const quantity=host.InventorySystem.scaleDrop(1,random,battle);return host.InventorySystem.grant(GRAIL_KEY.id,quantity)?quantity:0;
   }
   function purchase(type, id, quantity = 1) {
@@ -250,5 +260,5 @@
     button.addEventListener('click', () => { if (upgrade(type)) onChange(); else host.alert('Không thể nâng cấp đội Raid.'); }); box.append(name, text, button); grid.append(box);
   }
   function reset() { data = fresh(); registerKey(); persist(); }
-  host.RaidSystem = Object.freeze({ KEY, MODE, AKATSUKI_KEY, akatsukiChances, claimTimeTrialKey, KEY_ITEM, GRAIL_KEY, SHIBUYA_KEY, SHIBUYA_CARDS, ENEMY_ELEMENTS, shibuyaChances, SECRET_IDS, TYPES, SHOP, offers, rewardItemId, materialChance:excaliburChance, excaliburChance, rollFateKey, LEVEL_GROWTH, configure, validType, validSave, coinRange, secretChance, rollSecret, canEnter, setDifficulty, enemies, preview, start, finish, abort, rollKey, claimShibuyaKey, purchase, upgrade, upgradeCost, snapshot, totalWins, legacyGomenProgress, renderShop, reset, flush: persist });
+  host.RaidSystem = Object.freeze({ KEY, MODE, MARINE_KEY_RATE,FATE_KEY_RATE,AKATSUKI_KEY_RATE, AKATSUKI_KEY, akatsukiChances, claimTimeTrialKey, KEY_ITEM, GRAIL_KEY, SHIBUYA_KEY, SHIBUYA_CARDS, ENEMY_ELEMENTS, shibuyaChances, SECRET_IDS, SECRET_WEIGHTS, REWARD_CARDS, TYPES, SHOP, offers, rewardItemId, materialChance:excaliburChance, excaliburChance, rollFateKey, LEVEL_GROWTH, configure, validType, validSave, coinRange, secretChance, rollSecret, dropTable, canEnter, setDifficulty, enemies, preview, start, finish, abort, rollKey, claimShibuyaKey, purchase, upgrade, upgradeCost, snapshot, totalWins, legacyGomenProgress, renderShop, reset, flush: persist });
 })(window);

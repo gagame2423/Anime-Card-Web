@@ -17,6 +17,6 @@
   const categories=week.startMs<CATEGORY_EXPANSION_UTC?legacyCategories.filter(c=>!['Bleach','Gunner'].includes(c)):host.CategorySystem.TYPES;
   return{...week,seed,category:categories[Math.floor(rng()*categories.length)],element:host.ElementSystem.TYPES[Math.floor(rng()*host.ElementSystem.TYPES.length)]};
  }
- function orbRange(wave){const n=Math.max(1,Math.floor(wave));return{min:Math.floor(1+(n-1)*(7/99)),max:Math.floor(2+(n-1)*(8/99))};}
+ function orbRange(wave){const n=Number.isFinite(Number(wave))?Math.max(1,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(Number(wave)))):1;return{min:Math.floor(1+(n-1)*(7/99)),max:Math.floor(2+(n-1)*(8/99))};}
  host.InfinityRules=Object.freeze({DAY,WEEK,getISOWeekAndYear,getISOWeek:getISOWeekAndYear,random,rotation,orbRange});
 })(window);

@@ -65,6 +65,13 @@
   const b=session.combat.battle,values={battleResultTitle:summary.won?'🏆 PORTAL VICTORY!':'PORTAL DEFEAT',battleResultText:`${summary.foodName||'Senzu Beans'} +${summary.beans} · 0 EXP · ${summary.cardLabel||summary.card||'No card drop'}${summary.mvp?' · ★ MVP x3':''}${summary.consumed?' · Portal consumed':''}`,battleResultPower:`Turns: ${b.turnCount||0} · Damage: ${Math.floor(b.damageTotals?.player||0).toLocaleString('en-US')} · ${session.party?'Party':'Solo'}`,battleResultBaseLabel:summary.foodName||'Senzu Beans',battleResultBaseValue:'+'+summary.beans,battleResultTimeLabel:'Guest share',battleResultTimeBonus:summary.guest?'x0.5':'x1',battleResultLevelLabel:'MVP multiplier',battleResultLevelDiff:summary.mvp?'★ MVP x3':'x1',battleResultCash:'0 VNĐ',battleResultExp:'0 EXP',battleResultDropRate:summary.cardLabel||summary.card||'No card',battleResultLossStatus:summary.consumed?'PORTAL CONSUMED':`${summary.remaining}/5 attempts`};
   for(const[id,value]of Object.entries(values)){const n=remember(el(id));if(n){saved.get(n).restoreText=true;text(id,value);}}
   for(const n of el('battleVictory').querySelectorAll('.battle-result__actions, .time-trial-summary'))hide(n);
+  const loot=remember(el('battleLootRewards')),rows=[];
+  if(summary.beans>0)rows.push({kind:'item',id:summary.foodId,quantity:summary.beans});
+  if(summary.card)rows.push({kind:'card',id:R.definition(session.portal).card,quantity:1,note:summary.cardLabel||summary.card});
+  if(summary.secretPortal)rows.push({kind:'portal',id:summary.portalType,tier:'secret',quantity:summary.secretPortal});
+  if(summary.upgraded)rows.push({kind:'portal',id:summary.portalType,tier:Number(session.portal.tier)+1,quantity:1,note:'Existing portal upgraded'});
+  host.RewardPreview?.render(loot,rows,{title:'Rewards Received'});
+
   show(el('portalResultActions'));const current=host.PortalsSystem.get(session.portal.id),can=session.party?host.PortalParty.canContinue:Boolean(current);
   el('portalContinue').disabled=!can;text('portalContinue',can?'Continue / Next Match':'Portal unavailable / Waiting for Host');
   syncAuto();

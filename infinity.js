@@ -215,6 +215,7 @@
  }
  function renderSetup(){
   if(!active||combat)return;renderSlots();renderPicker();
+  host.RewardPreview?.render(el('infinityDropPreview'),host.RewardPreview.infinity(1,data.best[week().id]||0),{note:'Every cleared wave increases the base Star Orb range. Weekly rewards are separate from wave rewards.'});
   const count=selections.filter(Boolean).length,ready=validTeam();text('infinityTeamCount',count+' / 4 selected');
   text('infinityTeamHint',loading?'Preparing combat stats…':eligibleCount<4?'You need 4 different owned cards. '+eligibleCount+' unlocked.':ready?'Lineup ready. Featured-category cards receive x3 HP/ATK.':'Picking SLOT '+String(activeSlot+1).padStart(2,'0')+' · Choose four different cards.');
   if(el('infinityStart')){el('infinityStart').hidden=false;el('infinityStart').disabled=busy||blocked||!ready;}

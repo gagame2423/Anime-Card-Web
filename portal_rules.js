@@ -28,6 +28,7 @@
  function create(id,tier=1,random=Math.random,type='namek'){if(!Object.hasOwn(TYPES,type))throw Error('Unknown Portal type.');const d=TYPES[type];return {id,type,tier,attempts:5,element:pick(ELEMENTS,random),category:pick(d.categories,random),bonus:integer(50,d.maxBonus,random)};}
  function item(p){return {id:p.id,name:definition(p).name+' · '+tierName(p.tier),description:`${p.attempts}/5 attempts · Enemy Element: ${p.element} · ${p.category} cards gain +${p.bonus}% HP/ATK. Enemy stats x${MULTIPLIERS[p.tier]}. Open from Storage → Portals.`,type:'portal',tier:p.tier==='secret'?'secret':p.tier>=4?'mythic':p.tier>=2?'epic':'rare',icon:'🌀',image:definition(p).image,quantity:1,metadata:{portal:clone(p),source:p.type==='slime'?'Every 5 cleared Normal/Material Time Trial rooms (EXP excluded): 80% for Tier 1–2. Tier 5: 1% Secret.':'Normal Time Trial room victory: 20% for Tier 1. Tier 5 victory: 1% for a Secret Portal.'}};}
  function beanRange(tier,type='namek'){const depth=tier==='secret'?4:tier-1;return type==='slime'?{min:Math.round(1+depth*11/4),max:Math.round(5+depth*19/4)}:{min:Math.round(1+depth*9/4),max:Math.round(3+depth*17/4)};}
+ function rewardChances(tier,party=false){const n=Number(tier);return {card:tier==='secret'?(party ? .10 : 1):0,upgrade:Number.isInteger(n)&&n>=1&&n<5 ? .50 : 0,secretPortal:n===5 ? .01 : 0};}
  function slots(size,index){if(![2,3,4].includes(size)||index<0||index>=size)return 0;return size===2?2:size===3&&index===0?2:1;}
  function unit(wire,owner){
   const card=host.ALL_CARDS.find(c=>c.id===wire?.cardId);
@@ -57,5 +58,5 @@
   function digest(){return host.OnlineUtils.stable({turn:battle.turn,count:battle.turnCount||0,winner:battle.portalWinner||'',kills,teams:[battle.playerTeam,battle.enemyTeam].map(line=>line.map(u=>({id:u.card.id,hp:u.hp,maxHp:u.maxHp,atk:u.atk,dead:Boolean(u.defeated),shield:u.passiveState?.shield||0,attacks:u.passiveState?.ownAttackCount||0,status:[u.passiveState?.stunTurns||0,u.passiveState?.freezeTurns||0]})))});}
   return Object.freeze({battle,engine,kills,step,digest});
  }
- host.PortalRules=Object.freeze({MULTIPLIERS,BASE,ELEMENTS,CATEGORIES,TYPES,definition,typeOf,image,renderIcon,integer,tierName,tierRank,turnMs,advanceTarget,validPortal,create,item,beanRange,slots,unit,enemies,generator,createCombat});
+ host.PortalRules=Object.freeze({MULTIPLIERS,BASE,ELEMENTS,CATEGORIES,TYPES,definition,typeOf,image,renderIcon,integer,tierName,tierRank,turnMs,advanceTarget,validPortal,create,item,beanRange,rewardChances,slots,unit,enemies,generator,createCombat});
 })(window);

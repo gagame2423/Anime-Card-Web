@@ -22,6 +22,10 @@
   const itemChance=(d,type='gomen')=>type==='pride'?.0001+.0299*(difficulty(d)-1)/999:.008+.072*(difficulty(d)-1)/999;
   const relicChance=(d,type='alucard')=>type==='alucard'?.01+.19*(difficulty(d)-1)/999:0;
   const dropChance=(d,type='alucard')=>TYPES[type]?.itemId?itemChance(d,type):cardChance(d,type);
+  function dropTable(type,d){
+    const def=TYPES[type];if(!def)return [];
+    return [{kind:'card',id:def.dropCardId||def.cardId,chance:cardChance(d,type)},{kind:'item',id:def.itemId,chance:def.itemId?itemChance(d,type):0},{kind:'relic',id:'jackal_guns',chance:relicChance(d,type)}].filter(row=>row.id&&row.chance>0);
+  }
   function validAttempt(a) {return object(a)&&typeof a.id==='string'&&/^\d+_\d+$/.test(a.id)&&Object.hasOwn(TYPES,a.type)&&integer(a.difficulty,1,1000)&&integer(a.startedAt);}
   function validSave(v) {
     if(!object(v)||v.version!==1||!integer(v.sequence)||!object(v.events)||!object(v.events.alucard)||Object.keys(v.events).some(type=>!Object.hasOwn(TYPES,type)))return false;
@@ -126,5 +130,5 @@
     }
   }
   function reset(){data={...fresh(),gomenRaidMigrated:true};persist();}
-  host.BossEventSystem=Object.freeze({KEY,MODE,CARD_ID,TYPES,SHOP,offers,LEVEL_GROWTH,validSave,coinRange,cardChance,itemChance,relicChance,dropChance,rotation,activeType,available,canEnter,setDifficulty,snapshot,enemies,start,rollCard,finish,abort,configure,purchase,renderShop,totalWins:()=>Object.values(data.events).reduce((sum,e)=>Math.min(Number.MAX_SAFE_INTEGER,sum+e.wins),0),reset,flush:persist});
+  host.BossEventSystem=Object.freeze({KEY,MODE,CARD_ID,TYPES,SHOP,offers,LEVEL_GROWTH,validSave,coinRange,cardChance,itemChance,relicChance,dropChance,dropTable,rotation,activeType,available,canEnter,setDifficulty,snapshot,enemies,start,rollCard,finish,abort,configure,purchase,renderShop,totalWins:()=>Object.values(data.events).reduce((sum,e)=>Math.min(Number.MAX_SAFE_INTEGER,sum+e.wins),0),reset,flush:persist});
 })(window);

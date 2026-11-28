@@ -73,6 +73,7 @@ const defaultState = {
   teamLoadouts: window.StorageSystem.normalizeTeamLoadouts(null),
   arenaTeams: {},
   akatsukiCardReceipt: '',
+  raidCardReceipts: {},
   riftCardReceipt: '',
   cardLocks: {},
   trainingDummyRewardReceipt: '',
@@ -316,6 +317,7 @@ function cloneDefaultState() {
     teamLoadouts: window.StorageSystem.normalizeTeamLoadouts(null),
   arenaTeams: {},
   akatsukiCardReceipt: '',
+  raidCardReceipts: {},
   riftCardReceipt: '',
   cardLocks: {},
     trainingDummyRewardReceipt: '',
@@ -818,6 +820,7 @@ function normalizeState(parsed = {}) {
   normalized.teamLoadouts = window.StorageSystem.normalizeTeamLoadouts(parsed.teamLoadouts);
   normalized.cardLocks = Object.fromEntries(Object.entries(parsed.cardLocks||{}).filter(([id,locked])=>locked===true&&getCardById(id)).map(([id])=>[id,true]));
   normalized.akatsukiCardReceipt = typeof parsed.akatsukiCardReceipt==='string'&&/^[a-zA-Z0-9_-]{0,100}$/.test(parsed.akatsukiCardReceipt)?parsed.akatsukiCardReceipt:'';
+  normalized.raidCardReceipts = Object.fromEntries(Object.entries(parsed.raidCardReceipts||{}).filter(([id,value])=>window.RaidSystem.REWARD_CARDS.includes(id)&&typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value)));
   normalized.riftCardReceipt = typeof parsed.riftCardReceipt==='string'&&/^[a-zA-Z0-9_-]{0,100}$/.test(parsed.riftCardReceipt)?parsed.riftCardReceipt:'';
   normalized.arenaTeams = window.ArenaLoadouts.normalize(parsed.arenaTeams);
   normalized.trainingDummyRewardReceipt = typeof parsed.trainingDummyRewardReceipt==='string'&&/^[a-zA-Z0-9_-]{0,100}$/.test(parsed.trainingDummyRewardReceipt)?parsed.trainingDummyRewardReceipt:'';
@@ -2600,7 +2603,7 @@ function renderPreview() {
     ? previewMutations.map(mutation => String(mutation?.name || "")).filter(Boolean).join(" + ")
     : "Normal Variant";
   els.previewCollectedCount.textContent = `x${getOwnedCardCount(card.id).toLocaleString("en-US")} total`;
-  els.previewRequirement.textContent = card.hextechExclusive ? (state.hextechUnlocks?.[card.id]?'Hextech unlocked · '+(card.requiredWeather?'Requires '+card.requiredWeather:'Available in normal rolls'):'Hextech Chest exclusive · Unlock once to enter normal weather-eligible rolls') : card.riftOnly ? window.RiftSystem.cardSource(card.id)+' exclusive • Never available in normal RNG' : card.bossEventOnly ? `${getBossEventCardSource(card)} exclusive • Never available in normal RNG` : card.raidOnly ? `${card.id==='pain'?'Akatsuki':['jogo','haruta'].includes(card.id)?'Shibuya':'Marine Ford'} Raid exclusive • Once per card • Never available in normal RNG` : card.unlockRequirement
+  els.previewRequirement.textContent = card.hextechExclusive ? (state.hextechUnlocks?.[card.id]?'Hextech unlocked · '+(card.requiredWeather?'Requires '+card.requiredWeather:'Available in normal rolls'):'Hextech Chest exclusive · Unlock once to enter normal weather-eligible rolls') : card.riftOnly ? window.RiftSystem.cardSource(card.id)+' exclusive • Never available in normal RNG' : card.bossEventOnly ? `${getBossEventCardSource(card)} exclusive • Never available in normal RNG` : card.raidOnly ? `${card.id==='pain'?'Akatsuki':['jogo','haruta'].includes(card.id)?'Shibuya':'Marine Ford'} Raid exclusive • Repeatable victory drop • Never available in normal RNG` : card.unlockRequirement
     ? `${card.questOnly ? 'Complete Quest Cards in the utility menu' : window.AchievementSystem?.requirementLabel(card.unlockRequirement) || card.unlockRequirement} • Permanently unlocked in the standard pool`
     : card.requiredWeather ? `Requires ${getWeatherByReference(card.requiredWeather)?.name || card.requiredWeather}` : 'Available in the standard pool';
 
@@ -3286,6 +3289,33 @@ function populateBattleFighterSelect() {
   renderBattleSelection();
 }
 
+function renderBattleDropPreview() {
+  const root=document.getElementById('battleDropPreview'),preview=window.RewardPreview;
+  if(!root||!preview||!els.battleModal||els.battleModal.classList.contains('hidden'))return;
+  if(window.PortalsSystem?.active||window.SandboxSystem?.active||window.PvPSystem?.active||isBattleMatchActive()||battleState?.finished){preview.render(root,[]);return;}
+  const mode=getBattleMode(),type=mode==='raid'?getRaidType():mode==='boss-event'?getBossEventType():mode==='rift'?window.RiftSystem.rotation().type:null;
+  const difficulty=mode==='raid'?window.RaidSystem.snapshot(type).difficulty:mode==='boss-event'?window.BossEventSystem.snapshot(type).difficulty:1;
+  const ninja=getBattleSetupTeam().some(slot=>getCardById(slot?.cardId)?.category?.includes('Ninja'));
+  preview.render(root,preview.arena({mode,type,difficulty,ninja,dropStat:state.dropChance,malevolent:isWeatherActive('malevolent'),
+    guaranteed:window.RiftSystem.autoGuarantee&&window.InventorySystem.quantity('guarantee_shard')>0,
+    towerType:getTowerWeatherMode(),floor:window.TowerSystem.nextFloor(getTowerWeatherMode()),
+    claimed:id=>state.achievementRewardReceipts?.[getCardById(id)?.unlockRequirement]===true,
+    wave:window.SpookySystem.snapshot().wave}),{note:'Rates per victory unless stated otherwise. Quantity bonuses are separate from the listed drop probabilities.'});
+}
+// Actual rewards only; this UI never rolls or credits inventory.
+function rememberBattleLoot(battle,kind,id,quantity,detail={}) {
+  if(!battle||!id||!Number.isFinite(quantity)||quantity<=0)return;
+  const rows=battle.rewardLoot ||= [],same=rows.find(r=>r.kind===kind&&r.id===id&&r.variant===detail.variant&&!r.roll&&!detail.roll&&r.tier===detail.tier);
+  if(same)same.quantity+=quantity;else rows.push({kind,id,quantity,...detail});
+}
+function rememberLootCard(battle,drop){
+  if(!drop?.cardId)return;
+  const variant=(drop.mutationIds||[]).map(id=>MUTATION_BY_ID[id]?.name||id).join(' + ');
+  rememberBattleLoot(battle,'card',drop.cardId,1,{variant,note:variant?'Mutation: '+variant:'Normal variant'});
+}
+function renderBattleLoot(battle) {
+  window.RewardPreview?.render(document.getElementById('battleLootRewards'),battle?.rewardLoot||[],{title:'Rewards Received',note:'Items, cards and currency credited for this attempt.'});
+}
 function renderBattleSelection() {
   window.RecommendTeamView?.refreshEntry();renderAutoSkipRoom();
   restoreArenaSelection();
@@ -3301,6 +3331,7 @@ function renderBattleSelection() {
     });
   }
   if(!isBattleMatchActive()&&battleState?.setup&&!window.SandboxSystem?.active)rememberArenaTeam(arenaTeamKey(),getBattleSetupTeam(),getBattleTeamSize());
+  renderBattleDropPreview();
 }
 
 function openArenaMutations() {
@@ -4013,14 +4044,17 @@ function settleArenaVictory(context,runtime=window.PassiveSystem,log=appendBattl
   state.experience = Math.max(0, Number(state.experience) || 0) + experience;
   state.battleDropRateBonus = Math.max(0, Math.min(100, Number(state.battleDropRateBonus) || 0) + dropRateBonus);
   // Independent player stat: neither Reward Bonus nor money multipliers are read by the potion RNG.
-  state.dropChance = Math.max(0, Math.min(20, (Number(state.dropChance) || 0) + Math.max(0, Number(baseRewardProfile.dropRateBonus) || 0))); // unmodified by Reward Bonus passives
   const potionDrop = window.InventorySystem?.rollVictoryDrop(state.dropChance,Math.random,context);
+  state.dropChance = Math.max(0, Math.min(20, (Number(state.dropChance) || 0) + Math.max(0, Number(baseRewardProfile.dropRateBonus) || 0))); // applies to the next potion roll
   const previousKeys = window.InventorySystem.quantity(window.RaidSystem.KEY_ITEM.id);
   const raidKeyDropped = window.RaidSystem?.rollKey(context.mode,Math.random,context);
+  if(raidKeyDropped)rememberBattleLoot(context,'item',window.RaidSystem.KEY_ITEM.id,window.InventorySystem.quantity(window.RaidSystem.KEY_ITEM.id)-previousKeys);
   if (raidKeyDropped) log(`Marine Ford Raid Key +${window.InventorySystem.quantity(window.RaidSystem.KEY_ITEM.id) - previousKeys} • 10% regular-battle drop • Drop x${window.InventorySystem.getDropMultiplier(context).toFixed(2)}.`, 'victory');
+  const unclaimedTower=context.mode==='tower'?window.TowerSystem.getFloorRewardCards(window.ALL_CARDS,context.towerWeather).filter(c=>!state.achievementRewardReceipts?.[c.unlockRequirement]):[];
   const towerPrize = context.mode === 'tower' ? window.TowerSystem?.recordVictory(context.towerWeather, context.towerFloor,Math.random,context) : null;
   refreshAchievements();
   if (potionDrop?.dropped) log(`🧪 Potion drop: ${potionDrop.name} x${potionDrop.quantity || 1} (${Math.round(potionDrop.chance * 100)}% roll).`, 'victory');
+  else if (potionDrop?.error) log(potionDrop.error,'status');
   else if (potionDrop) log(`🧪 No potion (${Math.round(potionDrop.chance * 100)}% chance) • Pity increased for next win.`, 'status');
   if (towerPrize?.awarded) log(`🏰 Floor ${context.towerFloor} cleared! +${towerPrize.coins} Tower Coins${towerPrize.elite ? ' • ELITE BONUS' : ''}.`, 'victory');
   renderPotionInventory(); renderTowerShop();
@@ -4046,6 +4080,10 @@ function settleArenaVictory(context,runtime=window.PassiveSystem,log=appendBattl
   renderUpgradeShop();
   collectionNeedsRefresh = false;
   renderCollection();
+  rememberBattleLoot(context,'currency','vnd',reward);rememberBattleLoot(context,'currency','exp',experience);
+  if(potionDrop?.dropped)rememberBattleLoot(context,'item',potionDrop.id,potionDrop.quantity);
+  if(towerPrize?.awarded)rememberBattleLoot(context,'currency','tower_coins',towerPrize.coins);
+  for(const card of unclaimedTower)if(state.achievementRewardReceipts?.[card.unlockRequirement])rememberLootCard(context,{cardId:card.id,mutationIds:[]});
   return {baseRewardProfile,rewardProfile,reward,experience,dropRateBonus,potionDrop,towerPrize,levelUps};
 }
 
@@ -4131,6 +4169,7 @@ function finishBattle(playerWon) {
   try {
     const keyDrop=window.RaidSystem.claimShibuyaKey(battleState,malevolentAtCompletion);
     if(keyDrop.quantity){
+      rememberBattleLoot(battleState,'item',window.RaidSystem.SHIBUYA_KEY.id,keyDrop.quantity);
       const message=`Shibuya Raid Key +${keyDrop.quantity} • Malevolent • Normal battle completion.`;
       appendBattleLog(message,'victory');
       if(els.battleResultText)els.battleResultText.textContent+=' '+message;
@@ -4138,6 +4177,7 @@ function finishBattle(playerWon) {
     }else if(keyDrop.error)appendBattleLog(keyDrop.error,'status');
   }catch(error){console.warn('Normal battle Key reward failed safely:',error);}
   recordQuestBattleCompletion(battleState);
+  renderBattleLoot(battleState);
   let replayable = false;
   try { replayable = canReplayBattleTeam(); } catch (error) { console.warn('Replay check failed safely:', error); }
   if (els.battleAutoAgainButton) {
@@ -4165,6 +4205,7 @@ function endBattle(playerWon) {
 }
 
 function startBattle(useExistingSetup = true, autoStart = false) {
+  renderBattleLoot(null);
   if(window.PortalsSystem?.active){if(window.PortalParty?.active){try{window.PortalParty.ready(window.PortalsSystem.getWires());}catch(error){window.PortalsSystem.message(error.message);}}else window.PortalsSystem.startSolo();return;}
   clearAutoContinueBattleTimer();
   if (isBattleMatchActive() || isImportingSave || gameInputLocked() || window.EquipmentSystem?.blocked) return;
@@ -4385,6 +4426,10 @@ function finishRiftBattle(won){
   if(!summary.error){battleState.questResultWon=summary.won;recordQuestBattleCompletion(battleState);}
   clearAutoContinueBattleTimer();clearBattleTurnTimer();clearBattleAnimationTimers();
   battleState.finished=true;battleState.isBattling=false;battleState.outcome=summary.won?'victory':'defeat';
+  rememberBattleLoot(battleState,'item','rift_shard',summary.shards);rememberLootCard(battleState,summary.card);
+  if(summary.item)rememberBattleLoot(battleState,'item',summary.item.id,summary.item.quantity||1);
+  if(summary.relic?.metadata?.relic)rememberBattleLoot(battleState,'relic',summary.relic.metadata.relic.kind,1,{roll:summary.relic.metadata.relic,note:summary.relic.metadata.relic.rarity});
+  renderBattleLoot(battleState);
   const card=summary.card?getCardById(summary.card.cardId):null,mutation=summary.card?.mutationIds.map(id=>MUTATION_BY_ID[id].name).join(' + '),relic=summary.relic;
   setViewText('riftSummary',`${window.RiftSystem.definition(summary.type||battleState.rift.type).name} • Rift Shards +${summary.shards}\n${card?`${mutation?'['+mutation+'] ':''}${card.name} x1\n`:''}${relic?`${relic.name} · ${relic.metadata.relic.rarity}${relic.metadata.relic.unique?' · UNIQUE':''}\n`:''}${summary.item?`${window.InventorySystem.getItem(summary.item.id)?.name||summary.item.id} x1\n`:''}${summary.guaranteed?'Guaranteed special drop\n':''}${summary.error||''}`);
   document.getElementById('riftSummary').classList.remove('hidden');document.getElementById('riftResultShopButton').classList.remove('hidden');
@@ -4429,9 +4474,9 @@ function renderBossEventControls() {
   setViewText('bossEventDifficultyValue', `${progress.difficulty} • Boss Lv.${progress.difficulty}`);
   setViewText('bossEventBalance', `${progress.coins.toLocaleString('en-US')} ${def.coinName}`);
   const dropName=def.itemId?window.InventorySystem.getItem(def.itemId).name:native.name;
-  setViewText('bossEventRules', `5 player cards vs 1 ${native.name} • Victory: ${range.min}–${range.max} ${def.coinName} • ${type==='pride'?`${(event.cardChance(progress.difficulty,type)*100).toFixed(2)}% Meliodas + ${(event.itemChance(progress.difficulty,type)*100).toFixed(2)}% Pride Sun (independent)`:`${(event.dropChance(progress.difficulty,type)*100).toFixed(2)}% ${dropName} drop`} ${type==='alucard'?` • ${(event.relicChance(progress.difficulty,type)*100).toFixed(2)}% Jackal Guns (special drop; quantity 1)`:''} • No VNĐ, EXP or ordinary drops • No entry key or stat upgrade tree.`);
+  setViewText('bossEventRules', `5 player cards vs 1 ${native.name} • No entry key or stat upgrade tree • Separate victory rolls shown below.`);
   setViewText('bossEventStats', `Boss HP ${boss.maxHp.toLocaleString('en-US')} • ATK ${boss.atk.toLocaleString('en-US')} • Speed Battle Potion applies. The active 12-hour Event is checked before every Continue.`);
-  if(!isBattleMatchActive()){els.battleStartButton.disabled=!isBattleSetupValid()||!event.canEnter(type);els.battleStartButton.textContent=`Challenge ${def.name} • 5 cards`;}
+  if(!isBattleMatchActive()){els.battleStartButton.disabled=!isBattleSetupValid()||!event.canEnter(type);els.battleStartButton.textContent=`Challenge ${def.name} • 5 cards`;renderBattleDropPreview();}
   if(battleState?.finished){const can=canReplayBattleTeam();els.battleAutoAgainButton.disabled=!can;els.battleAutoAgainButton.textContent=can?`Continue ${def.name}`:'Event rotated out — reopen Boss Event';if(!can)clearAutoContinueBattleTimer();}
 }
 function renderBossEventShop() {
@@ -4449,12 +4494,16 @@ function finishBossEventBattle(won) {
   if (!summary.error) { battleState.questResultWon = summary.won; recordQuestBattleCompletion(battleState); }
   clearAutoContinueBattleTimer();clearBattleTurnTimer();clearBattleAnimationTimers();
   battleState.finished=true;battleState.isBattling=false;battleState.outcome=summary.won?'victory':'defeat';
+  rememberBattleLoot(battleState,'currency','boss:'+summary.type,summary.coins);rememberLootCard(battleState,summary.card);
+  if(summary.item)rememberBattleLoot(battleState,'item',summary.item.id,summary.item.quantity);
+  if(summary.relic?.roll)rememberBattleLoot(battleState,'relic',summary.relic.roll.kind||'jackal_guns',1,{roll:summary.relic.roll,note:summary.relic.roll.rarity});
+  renderBattleLoot(battleState);
   const card=summary.card?getCardById(summary.card.cardId):null,mutations=summary.card?.mutationIds.map(id=>MUTATION_BY_ID[id]?.name||id).join(' + ');
   const def=window.BossEventSystem.TYPES[summary.type],native=getCardById(def.cardId);
   const item=summary.item?window.InventorySystem.getItem(summary.item.id):null;
   const dropName=def.itemId?window.InventorySystem.getItem(def.itemId).name:native.name;
   const body=document.getElementById('bossEventSummary');
-  body.textContent=`${def.name} • Difficulty ${summary.difficulty}\n${def.coinName}: +${summary.coins} • Drop x${(summary.dropMultiplier||1).toFixed(2)}\n${card?`Exclusive card: ${mutations?`[${mutations}] `:''}${card.name}\n`:''}${item?`${item.name} x${summary.item.quantity}\n`:''}${summary.relic?`Special Relic: Jackal Guns · ${summary.relic.roll.rarity}${summary.relic.roll.unique?' · UNIQUE':''} x1\n${window.RelicSystem.describe(summary.relic.roll)}\n`:''}No VNĐ • No EXP • No ordinary drops${summary.error?`\n${summary.error}`:''}`;
+  body.textContent=`${def.name} • Difficulty ${summary.difficulty}\n${def.coinName}: +${summary.coins} • Drop x${(summary.dropMultiplier||1).toFixed(2)}\n${card?`Exclusive card: ${mutations?`[${mutations}] `:''}${card.name}\n`:''}${item?`${item.name} x${summary.item.quantity}\n`:''}${summary.relic?`Special Relic: Jackal Guns · ${summary.relic.roll.rarity}${summary.relic.roll.unique?' · UNIQUE':''} x1\n${window.RelicSystem.describe(summary.relic.roll)}\n`:''}No VNĐ • No EXP • No standard potion/key rolls${summary.error?`\n${summary.error}`:''}`;
   body.classList.remove('hidden');document.getElementById('bossEventResultShopButton')?.classList.remove('hidden');
   els.battleResultTitle.textContent=summary.won?'🩸 BOSS DEFEATED':'🩸 EVENT ATTEMPT ENDED';
   els.battleResultText.textContent=summary.error||(summary.won?`${native.name} and all remaining enemies were defeated.`:`Your collection is preserved. The active rotation is checked before the next attempt.`);
@@ -4471,40 +4520,26 @@ document.getElementById('bossEventShopOpenButton')?.addEventListener('click',()=
 document.getElementById('bossEventResultShopButton')?.addEventListener('click',()=>openModal('bossEventShopModal'));
 document.getElementById('bossEventDifficulty')?.addEventListener('input',event=>{window.BossEventSystem.setDifficulty(getBossEventType(),event.target.value);renderBossEventControls();});
 
-function hasRaidSecret(cardId) {
-  return getOwnedCardCount(cardId) > 0 || state.achievementRewardReceipts?.[getCardById(cardId)?.unlockRequirement] === true;
-}
-
-function grantRaidSecret(secret) {
-  const card = getCardById(secret.cardId);
-  if (!card?.raidOnly) return false;
-  if(card.id==='pain'){
-    if(!secret.raidReceipt)return false;
-    if(state.akatsukiCardReceipt===secret.raidReceipt)return true;
-    const previous=JSON.parse(JSON.stringify(state));
-    const ids=normalizeCardMutations(secret.mutationIds),key=canonicalVariantKey(card.id,ids);
-    state.unlocked[card.id]=getUnlockedCountById(card.id)+1;
-    state.mutations[key]=(Number(state.mutations[key])||0)+1;
-    state.inventory[key]={id:card.id,cardId:card.id,mutation:ids.join('+'),mutationIds:ids,count:(Number(state.inventory[key]?.count)||0)+1};
-    ensureCardProgress(card.id);state.akatsukiCardReceipt=secret.raidReceipt;
-    window.RollPerformanceSystem?.acquired(state,card.id,key);
-    if(saveState())return true;state=previous;window.RollPerformanceSystem?.invalidateOwnership();return false;
-  }
-  const receipt = card.unlockRequirement;
-  if (state.achievementRewardReceipts?.[receipt]) return true;
-  const previous = JSON.parse(JSON.stringify(state));
-  try {
-    if (getOwnedCardCount(card.id) === 0) {
-      const ids = normalizeCardMutations(secret.mutationIds), key = canonicalVariantKey(card.id, ids);
-      state.unlocked[card.id] = getUnlockedCountById(card.id) + 1;
-      state.mutations[key] = Math.max(0, Number(state.mutations[key]) || 0) + 1;
-      state.inventory[key] = { id: card.id, cardId: card.id, mutation: ids.join('+'), mutationIds: ids, count: Math.max(0, Number(state.inventory[key]?.count) || 0) + 1 };
-      ensureCardProgress(card.id);
-    }
-    state.achievementRewardReceipts ||= {}; state.achievementRewardReceipts[receipt] = true;
-    if (!saveState()) throw new Error('Không thể lưu thẻ Raid.');
-    return true;
-  } catch (error) { state = previous; console.warn(error.message); return false; }
+// New Raid rewards are repeatable. Legacy pending rewards keep their original
+// one-time receipt semantics so installing mid-recovery cannot duplicate them.
+function grantRaidSecret(drop,attemptId,version) {
+  const card=getCardById(drop?.cardId);
+  if(!card?.raidOnly||!window.RaidSystem.REWARD_CARDS.includes(card.id)||typeof attemptId!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(attemptId))return false;
+  if(state.raidCardReceipts?.[card.id]===attemptId||card.id==='pain'&&state.akatsukiCardReceipt===attemptId)return true;
+  if(version!==2&&card.id!=='pain'&&(getOwnedCardCount(card.id)>0||state.achievementRewardReceipts?.[card.unlockRequirement]===true))return true;
+  const previous=JSON.parse(JSON.stringify(state));
+  try{
+    const ids=normalizeCardMutations(drop.mutationIds),key=canonicalVariantKey(card.id,ids);
+    const owned=getOwnedCardCount(card.id),variant=Math.max(Number(state.mutations[key])||0,Number(state.inventory[key]?.count)||0);
+    if(owned>=Number.MAX_SAFE_INTEGER||variant>=Number.MAX_SAFE_INTEGER)return false;
+    state.unlocked[card.id]=owned+1;state.mutations[key]=variant+1;
+    state.inventory[key]={id:card.id,cardId:card.id,mutation:ids.join('+'),mutationIds:ids,count:variant+1};
+    ensureCardProgress(card.id);state.raidCardReceipts ||= {};state.raidCardReceipts[card.id]=attemptId;
+    if(card.id==='pain')state.akatsukiCardReceipt=attemptId;
+    else {state.achievementRewardReceipts ||= {};state.achievementRewardReceipts[card.unlockRequirement]=true;}
+    if(!saveState(true))throw Error('Unable to save Raid card reward. Reward remains pending.');
+    window.RollPerformanceSystem?.acquired(state,card.id,key);return true;
+  }catch(error){state=previous;window.RollPerformanceSystem?.invalidateOwnership();console.warn(error.message);return false;}
 }
 
 function renderRaidControls() {
@@ -4518,13 +4553,11 @@ function renderRaidControls() {
   setViewText('raidDifficultyValue', `${progress.difficulty} • Enemy Lv.${progress.difficulty}`);
   const def=raid.TYPES[type],material=raid.rewardItemId(type),dropName=material?window.InventorySystem.getItem(material)?.name:'secret card';
   setViewText('raidBalances', `${def.keyId?window.InventorySystem.quantity(def.keyId)+' Keys':'Free entry'} • ${progress.coins.toLocaleString('en-US')} ${def.coinName} • Team HP/ATK +${progress.upgradeLevel}%`);
-  setViewText('raidRules', `4 player cards vs ${def.enemies.length} preset opponent(s) • ${def.keyId?'1 Key per entry':'No entry key or weather requirement'} • Victory: ${range.min}–${range.max} ${def.coinName} • ${((material?raid.materialChance(progress.difficulty):raid.secretChance(progress.difficulty))*100).toFixed(2)}% ${dropName} roll • No VNĐ, EXP or ordinary drops • Speed Battle Potion applies.`);
-  if(type==='akatsuki'){const chances=raid.akatsukiChances(progress.difficulty);setViewText('raidRules',`4 player cards vs 10 opponents • 1 Akatsuki Raid Key • Victory: ${range.min}–${range.max} Akatsuki Coins • Mangekyo Eye ${(chances.mangekyo_eye*100).toFixed(3)}% • Pain ${(chances.pain*100).toFixed(3)}% (independent rolls) • No VNĐ or EXP • Speed Battle Potion applies.`);}
-  if(type==='shibuya'){const chances=raid.shibuyaChances(progress.difficulty);setViewText('raidRules',`4 player cards vs 10 opponents • 1 Shibuya Raid Key • Victory: ${range.min}–${range.max} Shibuya Coins • Jogo ${(chances.jogo*100).toFixed(2)}% • Haruta ${(chances.haruta*100).toFixed(2)}% • Cursed Finger ${(chances.equipment_cursed_finger*100).toFixed(2)}% (independent rolls) • No VNĐ or EXP • Speed Battle Potion applies.`);}
+  setViewText('raidRules', `4 player cards vs ${def.enemies.length} preset opponent(s) • ${def.keyId?'1 Key per entry':'Free entry'} • Exclusive card drops are repeatable • Speed Battle Potion applies.`);
   setViewText('raidEnemyPreviewTitle',`Preset boss lineup • ${def.enemies.length} opponent${def.enemies.length===1?'':'s'} • ${raid.ENEMY_ELEMENTS[type]} Element`);
   const list = document.getElementById('raidEnemyPreview'); if (!list) return; list.replaceChildren();
   for (const enemy of raid.preview(type)) { const li = document.createElement("li"); li.textContent = `${enemy.card.name} • Lv.${enemy.level} • HP ${enemy.hpMin.toLocaleString("en-US")}–${enemy.hpMax.toLocaleString("en-US")} • ATK ${enemy.atkMin.toLocaleString("en-US")}–${enemy.atkMax.toLocaleString("en-US")}`; list.append(li); }
-  if (isRaidBattle() && !isBattleMatchActive()) els.battleStartButton.disabled = !isBattleSetupValid() || !raid.canEnter(type);
+  if (isRaidBattle() && !isBattleMatchActive()){els.battleStartButton.disabled = !isBattleSetupValid() || !raid.canEnter(type);renderBattleDropPreview();}
 }
 
 function renderRaidShop() {
@@ -4547,10 +4580,14 @@ function finishRaidBattle(won) {
   if (!summary.error) { battleState.questResultWon = summary.won; recordQuestBattleCompletion(battleState); }
   clearAutoContinueBattleTimer(); clearBattleTurnTimer(); clearBattleAnimationTimers();
   battleState.finished = true; battleState.isBattling = false; battleState.outcome = summary.won ? 'victory' : 'defeat';
+  rememberBattleLoot(battleState,'currency','raid:'+summary.type,summary.coins);
+  rememberLootCard(battleState,summary.secret);for(const drop of summary.cards||[])rememberLootCard(battleState,drop);
+  if(summary.item)rememberBattleLoot(battleState,'item',summary.item.id,summary.item.quantity);
+  renderBattleLoot(battleState);
   const secret = summary.secret ? getCardById(summary.secret.cardId) : null;
   const mutationLabel = summary.secret?.mutationIds.length ? ` [${summary.secret.mutationIds.map(id => MUTATION_BY_ID[id]?.name || id).join(' + ')}]` : '';
   const body = document.getElementById('raidSummary');
-  body.textContent = `${window.RaidSystem.TYPES[summary.type].name} • Difficulty ${summary.difficulty}\n${window.RaidSystem.TYPES[summary.type].coinName}: +${summary.coins} • Drop x${(summary.dropMultiplier || 1).toFixed(2)}\n${secret ? `Exclusive card: ${secret.name}${mutationLabel}\n` : ''}${(summary.cards||[]).map(c=>`Exclusive card: ${getCardById(c.cardId)?.name}${c.mutationIds.length?' ['+c.mutationIds.map(id=>MUTATION_BY_ID[id]?.name||id).join(' + ')+']':''}\n`).join('')}${summary.item ? `${window.InventorySystem.getItem(summary.item.id)?.name||summary.item.id} +${summary.item.quantity}\n` : ''}No VNĐ • No EXP • No ordinary drops${summary.error ? `\n${summary.error}` : ''}`; body.classList.remove('hidden');
+  body.textContent = `${window.RaidSystem.TYPES[summary.type].name} • Difficulty ${summary.difficulty}\n${window.RaidSystem.TYPES[summary.type].coinName}: +${summary.coins} • Drop x${(summary.dropMultiplier || 1).toFixed(2)}\n${secret ? `Exclusive card: ${secret.name}${mutationLabel}\n` : ''}${(summary.cards||[]).map(c=>`Exclusive card: ${getCardById(c.cardId)?.name}${c.mutationIds.length?' ['+c.mutationIds.map(id=>MUTATION_BY_ID[id]?.name||id).join(' + ')+']':''}\n`).join('')}${summary.item ? `${window.InventorySystem.getItem(summary.item.id)?.name||summary.item.id} +${summary.item.quantity}\n` : ''}No VNĐ • No EXP • No standard potion/key rolls${summary.error ? `\n${summary.error}` : ''}`; body.classList.remove('hidden');
   document.getElementById('raidResultShopButton')?.classList.remove('hidden');
   els.battleResultTitle.textContent = summary.won ? '⚓ RAID COMPLETE' : '⚓ RAID ENDED';
   els.battleResultText.textContent = summary.error || (summary.won ? 'The entire boss lineup and all remaining enemies were defeated.' : 'Your collection is preserved. A new entry costs another Key.');
@@ -4583,7 +4620,7 @@ function renderTimeTrialControls() {
   setViewText('timeTrialSkipHint',`Skip cap: Room ${cap} (40% of Best ${trial.bestRoom}). Destination room still needs a win. No skipped-room loot.`);
 
   setViewText('timeTrialRules', mode==='material-time-trial'?'4v4 • 1 Material Ticket per run • Enemies x3 • 2s / 180s; Speed Battle Potion: 1s / 90s • Independent materials per defeated enemy • No Shards, EXP or VNĐ. Defeat resets Material Room 1.':exp
-    ? '1-second turns • 1 Ticket per attempt • 300s • Infinite EXP Training Dummy • Fixed 1 ATK • EXP = floor(total damage × 0.15) • Global EXP bonuses do not apply • No VNĐ, Shards or items. Auto Continue uses another Ticket.'
+    ? '1-second turns • 1 Ticket per attempt • 300s • Infinite EXP Training Dummy • Fixed 1 ATK • EXP = floor(total damage × 0.15) • Global EXP bonuses do not apply • No VNĐ, Shards or standard potions. Auto Continue uses another Ticket.'
     : '2-second turns / 180s per room; Speed Battle Potion: 1-second turns / 90s while active • 3 minions + 1 boss • Shards per defeated enemy • No EXP or VNĐ. Defeat, timeout or exit resets to Room 1. EXP and Drop bonuses apply to their respective rewards.');
   const timer = document.getElementById('timeTrialTimer');
   timer?.classList.toggle('hidden', !active || !battleState?.trial || battleState.finished);
@@ -4631,12 +4668,17 @@ function finishTimeTrialBattle(won, reason = '') {
   battleState.finished = true; battleState.isBattling = false;
   battleState.outcome = summary.won ? 'victory' : 'defeat';
   battleState.trial.reason=summary.reason;
+  rememberBattleLoot(battleState,'currency','trial_shards',summary.shards);rememberBattleLoot(battleState,'currency','exp',summary.experience);
+  for(const [id,n]of Object.entries(summary.materials||{}))rememberBattleLoot(battleState,'item',id,n);
+  for(const portal of battleState.trial.portalRewards||[])rememberBattleLoot(battleState,'portal',portal.type,1,{tier:portal.tier});
+  if(summary.akatsukiKey?.quantity)rememberBattleLoot(battleState,'item',window.RaidSystem.AKATSUKI_KEY.id,summary.akatsukiKey.quantity);
+  renderBattleLoot(battleState);
   refreshAchievements(); saveState(); updateStats(); renderCollection(); renderTimeTrialControls();
   const body = document.getElementById('timeTrialSummary');
   body.textContent = summary.material?`Material Room ${summary.room} ${summary.won?'Cleared':'Failed'}\n${Object.entries(summary.materials||{}).map(([id,n])=>(window.InventorySystem.getItem(id)?.name||id)+' +'+n).join('\n')||'No materials dropped.'}\nNo Shards • No EXP • No VNĐ\n${summary.won?'Next Material Room: '+summary.nextRoom:'Material progress reset to Room 1'}`:summary.exp
     ? `Total Damage Dealt: ${(summary.totalDamage||0).toLocaleString('en-US')}\nConverted EXP Earned: +${(summary.convertedExperience||0).toLocaleString('en-US')} EXP\nApplied: +${summary.experience.toLocaleString('en-US')} EXP • ${summary.levelUps} level-ups • Level 100 cap respected\nDPS: ${Math.floor(summary.dps||0).toLocaleString('en-US')} • Best: ${Math.floor(summary.bestDps||trial.bestDps).toLocaleString('en-US')}${summary.newDpsRecord?'\n★ NEW HIGHEST DPS RECORD!':''}\nNo global EXP multiplier • No VNĐ or Shards`
     : `Room ${summary.room} ${summary.won ? 'Cleared' : 'Failed'}\nTime Trial Shards: +${summary.shards} • Drop x${window.InventorySystem.getDropMultiplier(battleState).toFixed(2)}\n${summary.won ? `Next: Room ${summary.nextRoom}` : 'Progress reset to Room 1'}\nNo EXP • No VNĐ • Victory: 1–3 Bread`;
-  if(summary.portalDropped)body.textContent+='\nPortal item received — open Storage → Portals.';
+  if(summary.portalDropped)body.textContent+='\n'+(battleState.trial.portalRewards||[]).map(p=>window.PortalRules.definition(p).name+' · '+window.PortalRules.tierName(p.tier)).join(' • ')+' received — open Storage → Portals.';
   if(summary.akatsukiKey?.quantity)body.textContent+=`\nAkatsuki Raid Key +${summary.akatsukiKey.quantity}`;
   body.classList.remove('hidden');body.classList.toggle('is-new-dps-record',Boolean(summary.exp&&summary.newDpsRecord));
   document.getElementById('timeTrialResultShopButton')?.classList.remove('hidden');
@@ -4913,6 +4955,7 @@ function validateSaveRecord(key, value) {
     if ('autochess_profile_stats' in value) ensure(window.AutoChessProfile.valid(value.autochess_profile_stats), 'invalid Auto Chess lifetime profile');
     if ('autochessRank' in value) ensure(window.AutoChessRanked.validProfile(value.autochessRank), 'invalid Auto Chess rank');
     if ('achievementRewardReceipts' in value) flags(value.achievementRewardReceipts, 'reward receipts');
+    if('raidCardReceipts' in value){ensure(object(value.raidCardReceipts),'invalid raid card receipts');for(const [id,receipt]of Object.entries(value.raidCardReceipts))ensure(window.RaidSystem.REWARD_CARDS.includes(id)&&typeof receipt==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(receipt),'invalid raid card receipt');}
     if('spookyRewardReceipt' in value)ensure(typeof value.spookyRewardReceipt==='string'&&/^[a-zA-Z0-9_-]{0,100}$/.test(value.spookyRewardReceipt),'invalid Spooky reward receipt');
     if ('migrations' in value) flags(value.migrations, 'save migrations');
     if ('weather' in value) {
@@ -5165,7 +5208,7 @@ function renderAchievements() {
 function recordQuestBattleCompletion(battle,log=appendBattleLog) {
   if (battle?.sandbox || battle?.mode === 'sandbox' || isSimulationActive()) return;
   const bread=window.ExpFoodSystem.rewardVictory(battle);
-  if(bread)log(`Bread +${bread} · EXP Food in Storage.`, 'victory');
+  if(bread){rememberBattleLoot(battle,'item','bread',bread);log(`Bread +${bread} · EXP Food in Storage.`, 'victory');}
   if (!battle?.questContext || battle.questCompletionRecorded || ['surrender', 'aborted'].includes(battle.outcome)) return;
   battle.questCompletionRecorded = true;
   window.QuestSystem.record('battle', { ...battle.questContext, won: battle.questResultWon ?? (battle.outcome === 'victory'), room: battle.trial?.room, turns:Math.max(0,Math.floor(Number(battle.turnCount??battle.turnCounter)||0)), teamElements: battle.questContext.teamElements });
@@ -5176,7 +5219,7 @@ function recordQuestEnemyDefeat(battle, victim, source,log=appendBattleLog) {
   const spookyCoins=window.SpookySystem.recordKill(battle,victim);
   if(spookyCoins)log(`🎃 Enemy defeated: +${spookyCoins} Spooky Coins.`, 'victory');
   const keys=window.RaidSystem.rollFateKey(battle,victim,source);
-  if(keys)log(`Holy Grail Raid Key +${keys} • Fate enemy drop.`, 'victory');
+  if(keys){rememberBattleLoot(battle,'item',window.RaidSystem.GRAIL_KEY.id,keys);log(`Holy Grail Raid Key +${keys} • Fate enemy drop.`, 'victory');}
   if (battle?.sandbox || battle?.mode === 'sandbox' || isSimulationActive()) return;
   if (!battle?.questContext || !battle.enemyTeam.includes(victim) || !battle.playerTeam.includes(source) || victim.isClone || victim.isSummoned || victim.isTemporaryAlly) return;
   const seen = battle.questDefeatSeen ||= new WeakSet();
@@ -5239,7 +5282,7 @@ function globalTick() {
   if(els.battleModal&&!els.battleModal.classList.contains('hidden'))window.RecommendTeamView?.refreshEntry();
   const bossRotation=window.BossEventSystem.rotation();
   setViewText('bossEventRotationHint',`${window.BossEventSystem.TYPES[bossRotation.type].name} • ${formatWeatherCountdown(bossRotation.remainingMs/1000)} • 5 vs 1`);
-  if (els.battleModal && !els.battleModal.classList.contains('hidden')) { renderTimeTrialControls(); if(isSpookyBattle())renderSpookyControls(); if (isBossEventBattle()) renderBossEventControls(); }
+  if (els.battleModal && !els.battleModal.classList.contains('hidden')) { renderTimeTrialControls(); if(isSpookyBattle())renderSpookyControls(); if (isBossEventBattle()) renderBossEventControls(); renderBattleDropPreview(); }
   renderPotionInventory();
   window.CraftingSystem?.refresh();
   completeCooldown(false);
@@ -6028,7 +6071,7 @@ window.QuestsSystem.mount(document.getElementById('questModal'));
 window.QuestsSystem.configure({clock:()=>state.weather.gameSeconds,snapshot:()=>({rolls:state.totalRolls,bestRoom:window.TimeTrialSystem.bestRoom}),canAct:canEvolveNow,isImporting:()=>isImportingSave,reward:applyQuestBoardReward,onChange:()=>{updateStats();renderClockAndWeather(true);refreshAchievements();}});
 window.BackgroundActivitySystem.configure({ onResume: resumeGameRuntime, onFreeze: () => { if (!isImportingSave && !gameInputLocked()) { syncGameClockToNow(); saveState(); } } });
 window.BattleWeatherHud.configure({snapshot:()=>{const sandbox=window.SandboxSystem?.weatherSnapshot;if(sandbox)return sandbox;return {active:isBattleMatchActive()||Boolean(window.InfinitySystem?.battle&&!window.InfinitySystem.battle.finished),seconds:state.weather.gameSeconds,weathers:getActiveWeatherEntries().map(entry=>{const def=WEATHER_BY_ID[entry.weatherId];return {...entry,id:def.id,name:def.name,icon:def.icon,color:def.color,description:window.WeatherSystem.describe(def)};})};}});
-window.RaidSystem?.configure({ grantSecret: grantRaidSecret, hasSecret: hasRaidSecret, rollMutations });
+window.RaidSystem?.configure({ grantSecret: grantRaidSecret, rollMutations });
 window.BossEventSystem.configure({ rollMutations, grantCard:grantBossEventCard });
 window.PenaltyStatsSystem.configure({canAct:canPlayPenalty,onChange:()=>{refreshAchievements();window.PenaltyView?.refresh();}});
 window.PenaltyView.configure({canOpen:canPlayPenalty,onExit:()=>{if(penaltyReturnToArena){penaltyReturnToArena=false;openModal('battleModal');}refreshAchievements();}});
@@ -6090,7 +6133,7 @@ function renderSpookyControls(){
   if(active)window.SettingsSystem.render();
   if(!active)return;if(open&&!battleState?.isBattling)system.syncSeason();const info=system.snapshot(),range=system.coinRange(info.wave),kills=system.coinRange(info.wave,true);
   setViewText('spookyAvailability',open?'OPEN • October event':'CLOSED • October 1–31 only');setViewText('spookyWaveDisplay',`Wave ${info.wave} / 50 • ${info.runs} full clears`);setViewText('spookyBalance',`${info.coins.toLocaleString('en-US')} Spooky Coins`);setViewText('spookyLiveCoins',`🎃 ${info.coins.toLocaleString('en-US')}`);
-  setViewText('spookyRewardPreview',`Base wave reward: ${range.min}–${range.max} Coins • Per kill: ${kills.min}–${kills.max} Coins • Current coin multiplier x${(system.coinMultiplier()*system.seasonalMultiplier()).toFixed(3)}${system.isHalloween()?' • OCT 31: x2 Coins / x2 Wave 50 drops':''} • Wave 50 victory only: ${5*system.seasonalMultiplier()}% Headless Horseman, ${system.seasonalMultiplier()}% Myers, ${system.seasonalMultiplier()}% Machete (independent). Waves 1–49: Coins only.`);
+  setViewText('spookyRewardPreview',`Coin multiplier x${(system.coinMultiplier()*system.seasonalMultiplier()).toFixed(3)}${system.isHalloween()?' • OCT 31: x2 Coins / x2 Wave 50 drops':''} • Special card and item drops on Wave 50 only.`);
   document.getElementById('spookyChooseButton')?.classList.toggle('hidden',!system.needsChoice()||battleState?.isBattling===true);
   if(!isBattleMatchActive()&&els.battleStartButton)els.battleStartButton.disabled=!isBattleSetupValid()||!system.canEnter();
   if(battleState?.finished){const can=canReplayBattleTeam();els.battleAutoAgainButton.disabled=!can;els.battleAutoAgainButton.textContent=can?`Continue manually · Wave ${info.wave}`:'Spooky Hunt unavailable';}
@@ -6115,6 +6158,10 @@ function finishSpookyBattle(won){
   if(!summary)return;
   if(!summary.error){battleState.questResultWon=summary.won;recordQuestBattleCompletion(battleState);}
   clearAutoContinueBattleTimer();clearBattleTurnTimer();clearBattleAnimationTimers();battleState.finished=true;battleState.isBattling=false;battleState.outcome=summary.won?'victory':'defeat';
+  rememberBattleLoot(battleState,'currency','spooky_coins',(summary.coins||0)+(summary.killCoins||0));
+  for(const row of summary.items||[])rememberBattleLoot(battleState,'item',row.id,row.quantity);
+  for(const row of summary.cards||[])rememberLootCard(battleState,row);
+  renderBattleLoot(battleState);
   const drops=[...(summary.items||[]).map(row=>`${window.InventorySystem.getItem(row.id)?.name||row.id} +${row.quantity}`),...(summary.cards||[]).map(row=>getCardById(row.cardId)?.name||row.cardId)];
   setViewText('spookySummary',`Wave ${summary.wave} ${summary.won?'cleared':'ended'}\nWave Coins: +${summary.coins} • Kill Coins: +${summary.killCoins||0}\n${drops.length?'Drops: '+drops.join(' • ')+'\n':''}${summary.completedRun?'50-wave run complete! Buffs cleared; next run starts at Wave 1.':summary.won?'Next: Wave '+summary.nextWave:'Run reset to Wave 1; buffs cleared.'}\nNo VNĐ • No EXP • Auto Continue OFF${summary.error?'\n'+summary.error:''}`);
   document.getElementById('spookySummary')?.classList.remove('hidden');
@@ -6314,7 +6361,7 @@ function jumpFromUpdateLogs(destination){
   if(rift){
     const preview=el('riftArchivePreview'),data=window.RiftSystem.preview(destination);
     preview.querySelector('[data-rift-archive-title]').textContent=data.name+' · Reward Preview';
-    preview.querySelector('[data-rift-archive-drops]').textContent=data.text;
+    window.RewardPreview.render(preview.querySelector('[data-rift-archive-drops]'),window.RewardPreview.rift(destination),{title:'Archived Rift Drops',note:'Natural rates; Guarantee Shard rates are shown separately.'});
     preview.hidden=false;
     preview.tabIndex=-1;preview.focus();
   }else if(raid)el('raidTypeSelect')?.focus();
@@ -6454,7 +6501,7 @@ function settleBallMatch(fight,mode){
 window.BallArena.configure({
   canOpen:()=>canOpenUpdateLogs()&&canPlayPenalty(),
   collection:ballCollection,defaultTeam:id=>state.arenaTeams?.['ball:'+id]||state.arenaTeams?.[id],
-  prepare:prepareBallMatch,reward:settleBallMatch,
+  prepare:prepareBallMatch,reward:settleBallMatch,rewardContext:()=>({dropStat:state.dropChance,malevolent:isWeatherActive('malevolent')}),
   onEnter(){clearAutoContinueBattleTimer();clearBattleTurnTimer();clearCooldownExpiryTimer();window.CloudSaveSystem?.holdAutoChess();},
   onExit(){ballMatchContext=null;window.CloudSaveSystem?.releaseAutoChess();resumeGameRuntime();updateStats();}
 });

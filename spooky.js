@@ -148,6 +148,11 @@
     const result=queue('kill',{attemptId:battle.spooky.id,coinsDelta:coins,summary:{kind:'kill',wave:battle.spooky.wave}});
     seen.add(victim);battle.spooky.killCoins=Math.min(MAX,battle.spooky.killCoins+result.coins);return result.coins;
   }
+  function dropTable(wave,at=Date.now()){
+    if(wave!==50)return [];
+    const multiplier=seasonalMultiplier(at);
+    return [{kind:'item',id:EQUIPMENT,chance:.05*multiplier},{kind:'card',id:'myers',chance:.01*multiplier},{kind:'item',id:'machete',chance:.01*multiplier}];
+  }
   function mutationIds(){return (bridge.rollMutations?.()||[]).map(m=>typeof m==='string'?m:m.id);}
   function finish(battle,won,random=Math.random){
     const run=battle?.spooky;if(!run||run.completed||host.SandboxSystem?.active)return null;
@@ -157,7 +162,7 @@
     const completedRun=won&&run.wave===50,range=coinRange(run.wave),coins=won?scaledCoins(roll(range.min,range.max,random),run.choices,random,battle):0;
     const items=[],cards=[];
     // Special-drop rolls belong only to a successful final-wave clear.
-    if(completedRun){const bonus=seasonalMultiplier();if(unit(random)<.05*bonus)items.push({id:EQUIPMENT,quantity:1});if(unit(random)<.01*bonus)cards.push({cardId:'myers',mutationIds:mutationIds()});if(unit(random)<.01*bonus)items.push({id:'machete',quantity:1});}
+    if(completedRun)for(const row of dropTable(run.wave))if(unit(random)<row.chance){if(row.kind==='card')cards.push({cardId:row.id,mutationIds:mutationIds()});else items.push({id:row.id,quantity:1});}
     const nextRun=!won||completedRun?freshRun(data.run.season):{...data.run,wave:run.wave+1};
     const result=queue(won?'wave':'loss',{attemptId:run.id,coinsDelta:coins,items,cards,completedRun,nextRun,summary:{won,wave:run.wave,killCoins:data.activeAttempt.killCoins,nextWave:nextRun.wave}});
     run.completed=true;notify();return result;
@@ -201,5 +206,5 @@
   function sources(id){const result=[];for(const offer of SHOP)if(offer.id===id)result.push(`Spooky Shop: ${offer.cost.toLocaleString('en-US')} Spooky Coins.`);if(id===EQUIPMENT)result.push(`Spooky Hunt: independent ${5*seasonalMultiplier()}% chance only after winning Wave 50 (October 31: x2).`);if(id==='machete')result.push(`Spooky Hunt: independent ${seasonalMultiplier()}% chance only after winning Wave 50; evolves Lv.100+ The Trapper (October 31: x2).`);return result;}
   function snapshot(){return JSON.parse(JSON.stringify({halloween:isHalloween(),coins:data.coins,runs:data.runs,wave:data.run.wave,choices:data.run.choices,pendingChoice:data.run.pendingChoice,available:isOpen(),blocked:Boolean(data.pending)}));}
   function reset(){data=fresh();register();persist();}
-  host.SpookySystem=Object.freeze({KEY,MODE,PLAYER_TEAM_SIZE,ENEMY_TEAM_SIZE,TURN_MS,TIME_ZONE,CAPSULE,EQUIPMENT,POOL,COLLECTION,CAPSULE_POOL,SHOP,CHOICES,BASE,FINAL,isOpen,isHalloween,seasonalMultiplier,calendar,validSave,configure,syncSeason,needsChoice,ensureChoice,choose,modifiers,enemyStats,coinRange,coinMultiplier,enemies,canEnter,start,recordKill,finish,abort,purchase,openCapsule,capsulePool,choiceText,renderChoices,renderInfo,renderShop,sources,snapshot,reset,flush:persist,get interrupted(){return interrupted;},get blocked(){return Boolean(data.pending);},unlocked:()=>host.AchievementSystem?.areSpookyComplete()===true});
+  host.SpookySystem=Object.freeze({KEY,MODE,PLAYER_TEAM_SIZE,ENEMY_TEAM_SIZE,TURN_MS,TIME_ZONE,CAPSULE,EQUIPMENT,POOL,COLLECTION,CAPSULE_POOL,SHOP,CHOICES,BASE,FINAL,isOpen,isHalloween,seasonalMultiplier,calendar,validSave,configure,syncSeason,needsChoice,ensureChoice,choose,modifiers,enemyStats,coinRange,coinMultiplier,dropTable,enemies,canEnter,start,recordKill,finish,abort,purchase,openCapsule,capsulePool,choiceText,renderChoices,renderInfo,renderShop,sources,snapshot,reset,flush:persist,get interrupted(){return interrupted;},get blocked(){return Boolean(data.pending);},unlocked:()=>host.AchievementSystem?.areSpookyComplete()===true});
 })(window);

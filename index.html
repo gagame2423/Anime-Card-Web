@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#070a10" />
   <title>Anime Card RNG</title>
-  <link rel="stylesheet" href="./styles.css?v=20261128-treasure-1" />
+  <link rel="stylesheet" href="./styles.css?v=20261128-reward-audit-1" />
   <link rel="stylesheet" href="./passives.css?v=20261117-content-1" />
   <link rel="stylesheet" href="./pvp.css?v=20261117-content-1" />
   <link rel="stylesheet" href="./infinity.css?v=20261117-content-1" />
@@ -530,7 +530,7 @@
             <label class="battle-auto-continue" for="riftAutoGuarantee"><span>Auto Guarantee</span><input id="riftAutoGuarantee" type="checkbox" role="switch"><span class="battle-auto-continue__track" aria-hidden="true"></span></label>
             <small id="riftGuaranteeCount"></small><p id="riftDropPreview" aria-live="polite">5v5 • Open during the first 30 minutes of each UTC hour. Drops follow the selected Rift.</p>
             <aside id="riftArchivePreview" class="ul-rift-preview" hidden aria-label="Selected Rift preview">
-              <strong data-rift-archive-title></strong><p data-rift-archive-drops></p>
+              <strong data-rift-archive-title></strong><section data-rift-archive-drops class="reward-preview"></section>
               <small>Entry follows the live Rift rotation shown above.</small>
             </aside>
           </div>
@@ -564,6 +564,7 @@
             <button id="towerShopOpenButton" class="tower-shop-button" type="button">🪙 Tower Shop</button>
           </div>
 
+          <section id="battleDropPreview" class="reward-preview" hidden></section>
           <fieldset id="aquaBattleChoice" class="aqua-battle-choice hidden" aria-describedby="aquaChoiceHint"><legend>Aqua • Useless</legend>
             <p id="aquaChoiceHint">Choose one bonus for this battle.</p>
             <label><input type="radio" name="aquaBattleMode" value="hp" checked /> <span>Team HP <small>+50% max HP</small></span></label>
@@ -787,6 +788,7 @@
         <div id="raidSummary" class="time-trial-summary hidden" aria-live="polite"></div>
         <div id="riftSummary" class="time-trial-summary hidden" aria-live="polite"></div>
         <div id="bossEventSummary" class="time-trial-summary hidden" aria-live="polite"></div>
+        <section id="battleLootRewards" class="reward-preview reward-earned" hidden></section>
         <div id="portalResultActions" class="battle-result__actions" hidden><label class="battle-auto-continue" for="portalResultAuto"><span>Auto Continue</span><input id="portalResultAuto" type="checkbox" role="switch" aria-label="Auto Continue"><span class="battle-auto-continue__track" aria-hidden="true"></span><b data-portal-auto-state aria-hidden="true">OFF</b></label><label class="battle-auto-continue recommendation-toggle" for="portalResultAutoUp"><span>Auto Go Up Portal</span><input id="portalResultAutoUp" type="checkbox" role="switch" aria-label="Auto Go Up Portal"><span class="battle-auto-continue__track" aria-hidden="true"></span><b data-portal-up-state aria-hidden="true">OFF</b></label><p id="portalAutomationStatus" role="status"></p><button id="portalContinue" class="battle-primary-button" type="button">Continue / Next Match</button></div>
         <div class="battle-result__actions">
           <button id="timeTrialResultShopButton" class="ghost-button hidden" type="button">◆ Time Trial Shop</button>
@@ -1054,6 +1056,7 @@
         <div id="infinityLobby">
           <div class="infinity-section-heading"><div><p class="eyebrow">BUILD YOUR FORMATION</p><h3>Your Lineup <span class="infinity-format">4v4</span></h3></div><button id="infinityClearTeam" type="button" class="infinity-quiet-button">Clear Team</button></div>
           <p class="infinity-lineup-description">Four different cards. Choose a slot, then pick from your collection. Your level and selected mutation stats carry into combat.</p>
+          <section id="infinityDropPreview" class="reward-preview" hidden></section>
           <div id="infinityTeam" class="infinity-deck-grid" aria-label="Infinity team slots"></div>
           <section class="infinity-picker-panel" aria-labelledby="infinityPickerTitle">
             <div class="infinity-weekly-lock"><span class="infinity-featured-symbol" aria-hidden="true">×3</span><div><strong id="infinityWeeklyCategory">Active Weekly Category</strong><small>Bring any owned cards. Featured-category cards receive x3 HP and ATK.</small></div><span id="infinityEligibleCount" role="status" aria-live="polite"></span></div>
@@ -1100,6 +1103,7 @@
       <header class="modal-header"><div><p class="eyebrow">STORAGE / PORTALS</p><h2 id="portalTitle">Namek Portal</h2></div><button id="portalClose" class="modal-close" type="button" aria-label="Exit Portal">×</button></header>
       <section class="portal-inspector" aria-label="Pre-match modifiers"><img id="portalInspectorImage" alt="Portal" width="80" height="80" onerror="this.hidden=true"><div><p id="portalModifiers"></p><p id="portalAttempts"></p><p id="portalRewards"></p></div></section>
       <p id="portalStatus" class="portal-status" role="status"></p>
+      <section id="portalDropPreview" class="reward-preview" hidden></section>
       <div id="portalChoices" class="portal-actions"><button id="portalSolo" class="battle-primary-button" type="button">Solo · 4 cards</button><button id="portalParty" class="ghost-button" type="button">Party · 2–4 players (Tier 4+)</button></div>
       <section id="portalRoom" class="portal-room" hidden>
         <div class="portal-actions"><label>Party size <input id="portalPartySize" type="number" min="2" max="4" step="1" value="2"></label><button id="portalCreateRoom" type="button">Create Room</button><label>Room ID <input id="portalJoinCode" placeholder="PORTAL-A1B2C3D4" maxlength="23" autocomplete="off"></label><button id="portalJoinRoom" type="button">Join Room</button></div>
@@ -1120,6 +1124,7 @@
       <div id="relicEquipInspect"></div><p id="relicEquipStatus" role="status"></p><div class="portal-actions"><button id="relicEquipConfirm" type="button" class="battle-primary-button">Equip this card</button><button id="relicUnequip" type="button" class="ghost-button">Unequip Relic</button></div>
     </section>
   </div>
+  <dialog id="rewardInspectModal" class="reward-inspect-dialog" aria-labelledby="rewardInspectTitle"></dialog>
   <dialog id="treasureChestModal" class="tc-dialog" aria-labelledby="treasureChestTitle"></dialog>
   <section id="sailingSeaModal" role="dialog" aria-modal="true" aria-label="Sailing Sea" tabindex="-1" hidden></section>
   <script type="application/x-game-script" data-game-script src="./mutations.js?v=20261125-arena-readability-1"></script>
@@ -1130,7 +1135,7 @@
 
   <script type="application/x-game-script" data-game-script src="./category.js?v=20261120-ac-adventure-1"></script>
   <script type="application/x-game-script" data-game-script src="./elements.js?v=20261127-sailing-1"></script>
-  <script type="application/x-game-script" data-game-script src="./infinity_rules.js?v=20261117-content-1"></script>
+  <script type="application/x-game-script" data-game-script src="./infinity_rules.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./background.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./levels.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./enemy_stats.js?v=20261117-content-1"></script>
@@ -1169,19 +1174,19 @@
   <script type="application/x-game-script" data-game-script src="./passives.js?v=20261128-jackpot-boost-1"></script>
   <script type="application/x-game-script" data-game-script src="./shop_bulk.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./boost_clock.js?v=20261128-jackpot-boost-1"></script>
-  <script type="application/x-game-script" data-game-script src="./inventory.js?v=20261128-treasure-1"></script>
-  <script type="application/x-game-script" data-game-script src="./exp_food.js?v=20261117-content-1"></script>
-  <script type="application/x-game-script" data-game-script src="./materials.js?v=20261126-ball-arena-1"></script>
+  <script type="application/x-game-script" data-game-script src="./inventory.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./exp_food.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./materials.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./relics.js?v=20261127-sailing-audio-1"></script>
   <script type="application/x-game-script" data-game-script src="./relic_inspection.js?v=20261122-alien-watch-1"></script>
   <script type="application/x-game-script" data-game-script src="./relic_fusion.js?v=20261117-content-1"></script>
-  <script type="application/x-game-script" data-game-script src="./tower.js?v=20261117-content-1"></script>
+  <script type="application/x-game-script" data-game-script src="./tower.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./training_dummy.js?v=20261117-content-1"></script>
-  <script type="application/x-game-script" data-game-script src="./timetrial.js?v=20261117-content-1"></script>
-  <script type="application/x-game-script" data-game-script src="./raid.js?v=20261117-content-1"></script>
+  <script type="application/x-game-script" data-game-script src="./timetrial.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./raid.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./boss_rotation.js?v=20261117-content-1"></script>
-  <script type="application/x-game-script" data-game-script src="./boss_event.js?v=20261117-content-1"></script>
-  <script type="application/x-game-script" data-game-script src="./rift.js?v=20261119-hextech-1"></script>
+  <script type="application/x-game-script" data-game-script src="./boss_event.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./rift.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./penalty_stats.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./penalty_game.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./penalty_sprites.js?v=20261117-content-1"></script>
@@ -1189,7 +1194,7 @@
   <script type="application/x-game-script" data-game-script src="./achievements.js?v=20261123-arena-achievements-1"></script>
   <script type="application/x-game-script" data-game-script src="./evolution.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./equipment.js?v=20261127-sailing-audio-1"></script>
-  <script type="application/x-game-script" data-game-script src="./spooky.js?v=20261117-content-1"></script>
+  <script type="application/x-game-script" data-game-script src="./spooky.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./quests.js?v=20261128-jackpot-boost-1"></script>
   <script type="application/x-game-script" data-game-script src="./crafting.js?v=20261122-relic-compat-1"></script>
   <script type="application/x-game-script" data-game-script src="./drop_audio.js?v=20261127-passive-audit-1"></script>
@@ -1199,18 +1204,18 @@
   <div id="activePotionsHud" class="active-potions-hud" role="list" aria-label="Active potions" aria-live="off" hidden></div>
   <script type="application/x-game-script" data-game-script src="./potion_hud.js?v=20261128-jackpot-boost-1"></script>
   <script type="application/x-game-script" data-game-script src="./settings.js?v=20261128-jackpot-boost-1"></script>
-  <script type="application/x-game-script" data-game-script src="./storage.js?v=20261128-treasure-1"></script>
+  <script type="application/x-game-script" data-game-script src="./storage.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./infinity_cloud.js?v=20261128-cloud-quota-1"></script>
   <script type="application/x-game-script" data-game-script src="./infinity_combat.js?v=20261125-arena-readability-1"></script>
   <script type="application/x-game-script" data-game-script src="./infinity_view.js?v=20261125-arena-readability-1"></script>
-  <script type="application/x-game-script" data-game-script src="./infinity.js?v=20261128-jackpot-boost-1"></script>
+  <script type="application/x-game-script" data-game-script src="./infinity.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./pvp_combat.js?v=20261128-jackpot-boost-1"></script>
   <script type="application/x-game-script" data-game-script src="./pvp_view.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./pvp.js?v=20261127-sailing-audio-1"></script>
   <script type="application/x-game-script" data-game-script src="./leaderboard.js?v=20261128-cloud-quota-1"></script>
-  <script type="application/x-game-script" data-game-script src="./portal_rules.js?v=20261126-arena-qol-1"></script>
-  <script type="application/x-game-script" data-game-script src="./portal_combat.js?v=20261126-arena-qol-1"></script>
-  <script type="application/x-game-script" data-game-script src="./portals.js?v=20261126-arena-qol-1"></script>
+  <script type="application/x-game-script" data-game-script src="./portal_rules.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./portal_combat.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./portals.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./portals_party.js?v=20261126-arena-qol-1"></script>
   <script type="application/x-game-script" data-game-script src="./storage_sales.js?v=20261117-content-1"></script>
   <script type="application/x-game-script" data-game-script src="./arena_loadouts.js?v=20261117-content-1"></script>
@@ -1230,7 +1235,7 @@
   <script type="application/x-game-script" data-game-script src="./autochess_combat.js?v=20261128-jackpot-boost-1"></script>
   <script type="application/x-game-script" data-game-script src="./autochess_report.js?v=20261117-ac-polish-augments-3"></script>
   <script type="application/x-game-script" data-game-script src="./autochess_online.js?v=20261128-cloud-quota-1"></script>
-  <script type="application/x-game-script" data-game-script src="./autochess_panels.js?v=20261120-ac-adventure-1"></script>
+  <script type="application/x-game-script" data-game-script src="./autochess_panels.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./autochess_lobby.js?v=20261120-ac-adventure-1"></script>
   <script type="application/x-game-script" data-game-script src="./autochess_live.js?v=20261121-ui-cartoon-1"></script>
   <script type="application/x-game-script" data-game-script src="./autochess_relic_view.js?v=20261122-relic-compat-1"></script>
@@ -1244,15 +1249,16 @@
   <script type="application/x-game-script" data-game-script src="./chest_opening.js?v=20261128-treasure-1"></script>
   <script type="application/x-game-script" data-game-script src="./ball_combat.js?v=20261128-jackpot-boost-1"></script>
   <script type="application/x-game-script" data-game-script src="./ball_index.js?v=20261126-ball-polish-1"></script>
-  <script type="application/x-game-script" data-game-script src="./ball_view.js?v=20261127-sailing-audio-1"></script>
-  <script type="application/x-game-script" data-game-script src="./ball_arena.js?v=20261126-ball-polish-1"></script>
+  <script type="application/x-game-script" data-game-script src="./ball_view.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./ball_arena.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./sailing_map.js?v=20261127-sailing-1"></script>
   <script type="application/x-game-script" data-game-script src="./sailing_combat.js?v=20261127-sailing-audio-1"></script>
   <script type="application/x-game-script" data-game-script src="./sailing_rules.js?v=20261128-treasure-1"></script>
   <script type="application/x-game-script" data-game-script src="./sailing_bots.js?v=20261127-sailing-1"></script>
-  <script type="application/x-game-script" data-game-script src="./sailing_ui.js?v=20261128-treasure-1"></script>
+  <script type="application/x-game-script" data-game-script src="./sailing_ui.js?v=20261128-reward-audit-1"></script>
   <script type="application/x-game-script" data-game-script src="./sailing_main.js?v=20261128-treasure-1"></script>
   <script type="application/x-game-script" data-game-script src="./game_audio_hooks.js?v=20261127-sailing-audio-1"></script>
-  <script type="application/x-game-script" data-game-script src="./app.js?v=20261128-treasure-1"></script>
+  <script type="application/x-game-script" data-game-script src="./reward_preview.js?v=20261128-reward-audit-1"></script>
+  <script type="application/x-game-script" data-game-script src="./app.js?v=20261128-reward-audit-1"></script>
 </body>
 </html>

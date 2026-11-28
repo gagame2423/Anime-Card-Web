@@ -8,7 +8,7 @@
  });
  function definition(value){const type=value===undefined?rotation().type:typeof value==='object'?value?.type||value?.id:value;const found=TYPES[type];if(!found)throw Error('Unknown Rift type.');return found;}
  const cardSource=id=>Object.values(TYPES).find(type=>type.card===id)?.name||'Rift';
- function specialDrops(type){const d=definition(type);return[{kind:'card',id:d.card,chance:d.cardChance,name:host.ALL_CARDS.find(c=>c.id===d.card)?.name||d.card},{kind:'relic',id:d.relic,chance:d.relicChance,name:host.RelicSystem.DEFINITIONS.find(r=>r.kind===d.relic)?.name},{kind:'item',id:d.item,chance:d.itemChance,name:inv().getItem(d.item)?.name||d.item}].filter(row=>row.id&&row.chance>0);}
+ function specialDrops(type,guaranteed=false){const d=definition(type);const rows=[{kind:'card',id:d.card,chance:d.cardChance,name:host.ALL_CARDS.find(c=>c.id===d.card)?.name||d.card},{kind:'relic',id:d.relic,chance:d.relicChance,name:host.RelicSystem.DEFINITIONS.find(r=>r.kind===d.relic)?.name},{kind:'item',id:d.item,chance:d.itemChance,name:inv().getItem(d.item)?.name||d.item}].filter(row=>row.id&&row.chance>0);return guaranteed?rows.map(row=>({...row,chance:row.chance/(d.cardChance+d.relicChance+d.itemChance)})):rows;}
  const dropText=type=>specialDrops(type).map(row=>row.name+' '+Number((row.chance*100).toFixed(4))+'%').join(' • ');
  function preview(type){const d=definition(type);return{type:d.id,name:d.name,element:d.element,drops:specialDrops(d.id),text:'5v5 • '+d.element+' enemies • Victory: 1–5 Rift Shards • '+dropText(d.id)};}
  const SHOP=Object.freeze([{id:'lucky_potion',cost:1},{id:'rich_potion',cost:1},{id:'speed_potion',cost:1},{id:'speed_battle_potion',cost:3},{id:'guarantee_shard',cost:1000}]);
@@ -70,7 +70,7 @@
   const d=definition(attempt.type),reward={...attempt,shards:inv().scaleDrop(1+Math.floor(unit(random)*5),random,battle),card:null,relic:null,item:null};
   // Guarantee dùng trọng số drop gốc; special item/card luôn chỉ có một bản.
   const total=d.cardChance+d.relicChance+d.itemChance;
-  let selected=null;if(attempt.guaranteed){let draw=unit(random)*total;for(const row of specialDrops(d.id)){draw-=row.chance;if(draw<0){selected=row.kind;break;}}}
+  let selected=null;if(attempt.guaranteed){let draw=unit(random)*total;const rows=specialDrops(d.id);selected=rows.at(-1)?.kind||null;for(const row of rows){draw-=row.chance;if(draw<0){selected=row.kind;break;}}}
   if(selected==='card'||!selected&&unit(random)<d.cardChance)reward.card={cardId:d.card,mutationIds:(bridge.rollMutations?.()||[]).map(m=>typeof m==='string'?m:m.id)};
   if(d.relic&&(selected==='relic'||!selected&&unit(random)<d.relicChance)){reward.relic=host.RelicSystem.createItem('relic_'+host.OnlineUtils.token(),host.RelicSystem.roll(d.relic,random));reward.relic.metadata.source=d.name+' victory';}
   if(d.item&&(selected==='item'||!selected&&unit(random)<d.itemChance))reward.item={id:d.item,quantity:1};
@@ -120,7 +120,7 @@
   const doc=host.document,box=doc?.getElementById('riftControls');if(!box)return;box.classList.toggle('hidden',!active);
   const r=rotation(),remaining=Math.max(0,Math.ceil((r.endsAt-Date.now())/1000)),label=`${TYPES[r.type].name} • ${r.open?'OPEN':'CLOSED'} • ${String(Math.floor(remaining/60)).padStart(2,'0')}:${String(remaining%60).padStart(2,'0')}`;
   doc.getElementById('riftRotationHint').textContent=label;if(!active)return;
-  const battle=bridge.getBattle?.(),showBattle=battle?.mode===MODE&&battle.rift&&(battle.isBattling||battle.finished),type=showBattle?battle.rift.type:r.type,view=preview(type);box.dataset.riftType=view.type;doc.getElementById('riftAvailability').textContent=(showBattle?view.name+' • '+(battle.finished?'RESULT':'IN BATTLE'):label)+' • '+dropText(type);const drops=doc.getElementById('riftDropPreview');if(drops){drops.dataset.riftType=view.type;drops.textContent=view.text;}
+  const battle=bridge.getBattle?.(),showBattle=battle?.mode===MODE&&battle.rift&&(battle.isBattling||battle.finished),type=showBattle?battle.rift.type:r.type,view=preview(type);box.dataset.riftType=view.type;doc.getElementById('riftAvailability').textContent=(showBattle?view.name+' • '+(battle.finished?'RESULT':'IN BATTLE'):label);const drops=doc.getElementById('riftDropPreview');if(drops){drops.dataset.riftType=view.type;drops.textContent='5v5 • '+view.element+' enemies • Natural rolls are independent; a Guarantee Shard gives one weighted special drop.';}
   const start=doc.getElementById('battleStartButton');if(start&&!host.document.getElementById('battleSetup')?.classList.contains('hidden'))start.textContent='Enter '+definition(r.type).name+' • 5 cards';
   inv().renderAmount(doc.getElementById('riftBalance'),'rift_shard',inv().quantity('rift_shard'),'Rift Shards');
   const toggle=doc.getElementById('riftAutoGuarantee'),owned=inv().quantity('guarantee_shard');if(!owned&&data.autoGuarantee)setAutoGuarantee(false);toggle.checked=data.autoGuarantee;toggle.disabled=!owned;doc.getElementById('riftGuaranteeCount').textContent=owned+' Guarantee Shards';

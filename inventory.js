@@ -226,14 +226,20 @@
     const playerStat = Math.max(0, Math.min(20, Number(dropChancePercent) || 0));
     return Math.min(.30, (.10 + data.misses * .02) + playerStat / 100);
   }
+  function potionDropTable(dropChancePercent=0){const chance=dropChance(dropChancePercent)/BATTLE_DROP_IDS.length;return BATTLE_DROP_IDS.map(id=>({kind:'item',id,chance,note:'One shared potion roll · quantity scales with Drop Multiplier'}));}
+  // Pity and potion quantity commit together. Never announce a drop if its
+  // inventory write failed, and do not spend the player's pity on failure.
   function rollVictoryDrop(dropChancePercent = 0, random = Math.random, battle = null) {
-    const chance = dropChance(dropChancePercent);
-    if (random() < chance) {
-      const index = Math.max(0, Math.min(BATTLE_DROP_IDS.length - 1, Math.floor(random() * BATTLE_DROP_IDS.length)));
-      const id = BATTLE_DROP_IDS[index], quantity = scaleDrop(1, random, battle); grant(id, quantity); data.misses = 0; persist();
-      return { dropped: true, id, name: POTIONS[id].name, quantity, chance, pity: 0 };
-    }
-    data.misses = Math.min(10, data.misses + 1); persist(); return { dropped: false, id: null, chance, pity: data.misses };
+    const chance=dropChance(dropChancePercent),before=JSON.stringify(data);
+    const sample=()=>Math.max(0,Math.min(1-Number.EPSILON,Number(random())||0));
+    let result={dropped:false,id:null,chance,pity:Math.min(10,data.misses+1)};
+    if(sample()<chance){
+      const id=BATTLE_DROP_IDS[Math.floor(sample()*BATTLE_DROP_IDS.length)],amount=scaleDrop(1,random,battle),granted=Math.min(amount,Number.MAX_SAFE_INTEGER-quantity(id));
+      if(granted<1)return {...result,pity:data.misses,error:'Potion storage is full.'};
+      data.items[id].quantity+=granted;data.misses=0;result={dropped:true,id,name:POTIONS[id].name,quantity:granted,chance,pity:0};
+    }else data.misses=result.pity;
+    if(persist())return result;
+    data=JSON.parse(before);return {dropped:false,id:null,chance,pity:data.misses,error:'Unable to save potion reward. Pity preserved.'};
   }
   function formatQuantity(n) {
     const amount = countOf(n);
@@ -286,5 +292,5 @@
     }
   }
   function reset() { definitions.clear(); for (const [id, item] of Object.entries(POTIONS)) definitions.set(id, item); definitions.set(TREASURE_CHEST.id,TREASURE_CHEST); data = blank(); revision++; persist(); }
-  host.InventorySystem = Object.freeze({ KEY, TREASURE_CHEST, renderAmount,buyHextech,settleHextech,pendingHextech:()=>data.hextechPending?JSON.parse(JSON.stringify(data.hextechPending)):null, transactItems, get revision(){return revision;}, flush: persist, reload: () => { data = read(); revision++; settle(); }, configure: options => { bridge = options || {}; }, getDropMultiplier, MAX_KNOWN_DROP_MULTIPLIER, scaleDrop, sanitizeSave, POTIONS, BATTLE_DROP_IDS, DURATION_MS, SUPER_DURATION_MS, SUPER_BASE, craft, list, activeEffects, getItem, registerItem, quantity, grant, grantOnce, transactOnce, remove, use, multiplier, combatTurnMs, tick, dropChance, rollVictoryDrop, formatQuantity, renderGrid, reset, getPity: () => data.misses });
+  host.InventorySystem = Object.freeze({ KEY, TREASURE_CHEST, renderAmount,buyHextech,settleHextech,pendingHextech:()=>data.hextechPending?JSON.parse(JSON.stringify(data.hextechPending)):null, transactItems, get revision(){return revision;}, flush: persist, reload: () => { data = read(); revision++; settle(); }, configure: options => { bridge = options || {}; }, getDropMultiplier, MAX_KNOWN_DROP_MULTIPLIER, scaleDrop, sanitizeSave, POTIONS, BATTLE_DROP_IDS, DURATION_MS, SUPER_DURATION_MS, SUPER_BASE, craft, list, activeEffects, getItem, registerItem, quantity, grant, grantOnce, transactOnce, remove, use, multiplier, combatTurnMs, tick, dropChance, potionDropTable, rollVictoryDrop, formatQuantity, renderGrid, reset, getPity: () => data.misses });
 })(window);

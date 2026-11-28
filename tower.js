@@ -304,8 +304,9 @@
     const baseCoins = rewards.min + Math.floor(random() * (rewards.max - rewards.min + 1));
     const coins = host.InventorySystem.scaleDrop(baseCoins, random, battle);
     const granted = Math.min(coins, Math.max(0, MAX_COINS - data.coins));
-    data.coins += granted; data.cleared[id] = floor; data.victories += 1;
-    delete data.encounters[id]; persist();
+    const previous=JSON.parse(JSON.stringify(data));
+    data.coins += granted; data.cleared[id] = floor; data.victories = Math.min(Number.MAX_SAFE_INTEGER,data.victories+1);
+    delete data.encounters[id]; if(!persist()){data=previous;return {awarded:false,coins:0,error:'Tower reward not saved. Floor and wallet preserved.'};}
     return { awarded: true, coins: granted, unlockRequirement: floor >= 100 ? rewardRequirement(id) : null, nextFloor: nextFloor(id), completed: completed(id), elite: isElite(floor) };
   }
   function purchasePotion(id, inventory, quantity = 1) {

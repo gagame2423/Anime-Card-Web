@@ -55,7 +55,7 @@
     if(id==='slime_dessert')result.push('Slime Portal: 1–5 at Tier 1, 12–24 at Tier 5 / Secret. Feed for 3,000 base EXP or evolve Lv.100 Rimuru (81,208).');
     if(id==='senzu_bean')result.push('Namek Portal victory: 1–3 at Tier 1, 10–20 at Tier 5 / Secret. Feed for 2,500 base EXP or evolve Lv.100+ Gohan (8,500) / Frieza (7,690).');
     if(id==='star_orb')result.push('Infinity Mode: clear waves for 1–2 Orbs at Wave 1 up to 8–10 at Wave 100. Personal weekly reward: highest wave × 100 Star Orbs, claimed automatically on local startup; Google sync is optional.');
-    if(id==='bread')result.push('Win any real battle mode: 1–3 Bread per victory. Sandbox excluded. Feed from an owned card’s details → Feed.');
+    if(id==='bread')result.push('Eligible Arena, Raid, Boss Event, Rift, Spooky Hunt, Time Trial and Ball victories: 1–3 base Bread. Sandbox excluded. Feed from an owned card’s details → Feed.');
     if(item?.type==='exp_food')result.push(`EXP gained = total base Food EXP × Player EXP Multiplier; capped at Lvl ${host.CardLevelSystem.MAX_LEVEL}. Feed from card details.`);
     if(!result.length)result.push(item?.metadata?.source||'No acquisition source is currently registered for this item.');
     return result;

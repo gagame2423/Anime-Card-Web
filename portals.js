@@ -23,15 +23,24 @@
  function lose(next,items,id){const p=next.portals[id];if(!p)return;if(--p.attempts===0){delete next.portals[id];removeItem(items,id);}else syncItem(items,p);}
  function recoverInterrupted(){if(!data?.active)return;try{const next=clone(data),items=inventory();if(next.active.host)lose(next,items,next.active.portalId);next.active=null;if(!transact(next,items))blocked=true;}catch(error){blocked=true;}}
  recoverInterrupted();if(data&&!blocked)persist();
+ const NAMEK_TRIAL_RATE=.20,SLIME_TRIAL_RATE=.80;
+ function trialDropPreview(mode){
+  const until=5-(data?.trialClears||0);
+  if(!['time-trial','material-time-trial'].includes(mode))return [];
+  const rows=mode==='time-trial'?[{kind:'portal',id:'namek',tier:1,chance:NAMEK_TRIAL_RATE,note:'Room victory'}]:[];
+  for(const tier of [1,2])rows.push({kind:'portal',id:'slime',tier,chance:until===1?SLIME_TRIAL_RATE/2:0,note:until===1?'Fifth clear · one Tier 1/2 roll':until+' clears until next chance; 40% each on fifth clear'});
+  return rows;
+ }
  function dropTimeTrial(battle,won,random=Math.random){
   if(!won||!['time-trial','material-time-trial'].includes(battle?.mode)||battle.sandbox||!battle.trial?.id||battle.trial.completed!==true||blocked)return false;
   const receipt=battle.trial.id;if(data.receipts.trial===receipt)return false;
   const next=clone(data);next.receipts.trial=receipt;
   try{const items=inventory(),drops=[];
-   if(battle.mode==='time-trial'&&random()<.20)drops.push(newPortal(next,items,1,random));
+   if(battle.mode==='time-trial'&&random()<NAMEK_TRIAL_RATE)drops.push(newPortal(next,items,1,random));
    next.trialClears=((next.trialClears||0)+1)%5;
-   if(next.trialClears===0&&random()<.80)drops.push(newPortal(next,items,R.integer(1,2,random),random,'slime'));
+   if(next.trialClears===0&&random()<SLIME_TRIAL_RATE)drops.push(newPortal(next,items,R.integer(1,2,random),random,'slime'));
    if(!transact(next,items))throw Error('Portal drop could not be saved.');
+   battle.trial.portalRewards=drops.map(p=>({id:p.id,type:p.type,tier:p.tier}));
    for(const p of drops)bridge.notify?.(R.definition(p).name+' '+R.tierName(p.tier)+' received! Open Storage → Portals.');return drops.length>0;}catch(error){host.console.warn(error.message);return false;}
  }
  function daily(){const day=new Date().toISOString().slice(0,10);return data.daily.day===day?{...data.daily}:{day,hosted:0};}
@@ -51,24 +60,24 @@
   if(data.receipts.result===result.id)return null;
   const attempt=data.active,next=clone(data),portal=attempt.host?(attempt.consumedOnEntry?attempt.portal:next.portals[attempt.portalId]):(attempt.portal||result.portal);
   if(!R.validPortal(portal))throw Error('Portal attempt no longer exists.');
-  const def=R.definition(portal);
+  const def=R.definition(portal),chances=R.rewardChances(portal.tier,Boolean(result.party));
   const summary={foodId:def.food,foodName:def.foodName,portalType:portal.type,won:Boolean(result.won),beans:0,card:null,secretPortal:false,upgraded:false,remaining:portal.attempts,mvp:Boolean(result.mvp),guest:!attempt.host,consumed:Boolean(attempt.consumedOnEntry),consumedOnEntry:Boolean(attempt.consumedOnEntry)};
   const items=inventory();let main=null;
   if(result.won){
    const range=R.beanRange(portal.tier,portal.type),base=R.integer(range.min,range.max,random),factor=(attempt.host?1:.5)*(result.mvp?3:1)*host.InventorySystem.getDropMultiplier(result.battle),exact=base*factor;
    summary.beans=Math.floor(exact)+(random()<exact%1?1:0);
    items.items[def.food].quantity=Math.min(Number.MAX_SAFE_INTEGER,items.items[def.food].quantity+summary.beans);
-   if(portal.tier==='secret'&&random()<(result.party ? .10 : 1)){
+   if(chances.card>0&&random()<chances.card){
     const mutationIds=bridge.rollMutations?.()||[];main=bridge.prepareCard?.(def.card,mutationIds);if(!main)throw Error('Unable to prepare Portal card reward.');summary.card=def.cardName;summary.mutationIds=mutationIds.map(m=>typeof m==='string'?m:m.id);summary.cardLabel=summary.mutationIds.map(id=>host.MUTATION_BY_ID[id]?.name||id).concat(def.cardName).join(' · ');
    }
-   if(portal.tier===5&&random()<.01){newPortal(next,items,'secret',random,portal.type);summary.secretPortal=1;}
+   if(chances.secretPortal>0&&random()<chances.secretPortal){newPortal(next,items,'secret',random,portal.type);summary.secretPortal=1;}
    if(attempt.consumedOnEntry){
     summary.remaining=0;
-    if(portal.tier!=='secret'&&portal.tier<5&&random()<.5){const upgraded=clone(portal);upgraded.tier++;next.portals[upgraded.id]=upgraded;syncItem(items,upgraded);summary.upgraded=true;}
+    if(chances.upgrade>0&&random()<chances.upgrade){const upgraded=clone(portal);upgraded.tier++;next.portals[upgraded.id]=upgraded;syncItem(items,upgraded);summary.upgraded=true;}
    }
    else if(attempt.host&&portal.tier==='secret'){delete next.portals[attempt.portalId];removeItem(items,attempt.portalId);summary.consumed=true;summary.remaining=0;}
    else if(attempt.host){
-    if(portal.tier!=='secret'&&portal.tier<5&&random()<.5){portal.tier++;summary.upgraded=true;}
+    if(chances.upgrade>0&&random()<chances.upgrade){portal.tier++;summary.upgraded=true;}
     syncItem(items,portal);
    }
   }else if(attempt.host&&!attempt.consumedOnEntry){lose(next,items,attempt.portalId);summary.remaining=next.portals[attempt.portalId]?.attempts||0;}
@@ -101,13 +110,14 @@
  function inspector(portal){
   selectedPortal=clone(portal);R.renderIcon(el('portalInspectorImage'),portal);text('portalTitle',R.definition(portal).name+' · '+R.tierName(portal.tier));text('portalModifiers',`Enemy Element: ${portal.element} · ${portal.category} player cards: +${portal.bonus}% HP/ATK · Enemy scaling x${R.MULTIPLIERS[portal.tier]}`);
   refreshTiming();
-  const range=R.beanRange(portal.tier,portal.type);text('portalRewards',`${range.min}–${range.max} ${R.definition(portal).foodName} per clear${portal.tier==='secret'?` · ${R.definition(portal).cardName}: Solo 100% / Party 10%`:''} · Tier 1–4: 50% upgrade · Tier 5: 1% Secret Portal`);
+  text('portalRewards','Victory rewards depend on Tier and Solo / Party entry. Item quantity modifiers apply separately.');
+  host.RewardPreview?.render(el('portalDropPreview'),host.RewardPreview.portal(portal,host.PortalParty?.active?'party':null),{note:'Choose Solo or Party to see the corresponding card chance. Guests receive half item quantity; MVP bonus applies in 4-player Party.'});
   ui.party.disabled=![4,5,'secret'].includes(portal.tier)||daily().hosted>=10;ui.party.title='Tier 4, Tier 5 or Secret; maximum 10 hosted starts/day (UTC).';ui.solo.disabled=false;
  }
  function open(id){if(!mount()||blocked||!bridge.canEnter?.()||!data.portals[id])return false;setup=true;selectedPortal=clone(data.portals[id]);bridge.onEnter?.();bridge.open?.('portalModal');inspector(selectedPortal);ui.room.hidden=true;ui.builder.hidden=true;ui.choices.hidden=false;host.PortalCombatView.syncAuto();message('Inspect modifiers, then choose Solo or Party.');return true;}
- function join(){if(!mount()||blocked||!bridge.canEnter?.())return false;setup=true;selectedPortal=null;bridge.onEnter?.();bridge.open?.('portalModal');text('portalTitle','Join Portal Party');const art=el('portalInspectorImage');if(art){art.hidden=true;art.removeAttribute('src');}text('portalModifiers','Host must provide a Tier 4, Tier 5 or Secret Portal.');text('portalAttempts','Guests do not consume their own Portal attempts.');text('portalRewards','Guests earn 50% rewards; 4-player MVP earns x3 item rewards.');ui.choices.hidden=true;ui.builder.hidden=true;ui.room.hidden=false;host.PortalParty.reset();message('Enter a Portal Room ID to join friends.');return true;}
+ function join(){if(!mount()||blocked||!bridge.canEnter?.())return false;setup=true;selectedPortal=null;bridge.onEnter?.();bridge.open?.('portalModal');text('portalTitle','Join Portal Party');const art=el('portalInspectorImage');if(art){art.hidden=true;art.removeAttribute('src');}text('portalModifiers','Host must provide a Tier 4, Tier 5 or Secret Portal.');text('portalAttempts','Guests do not consume their own Portal attempts.');text('portalRewards','Guests earn 50% item quantity; 4-player MVP earns x3 item quantity.');host.RewardPreview?.render(el('portalDropPreview'),[]);ui.choices.hidden=true;ui.builder.hidden=true;ui.room.hidden=false;host.PortalParty.reset();message('Enter a Portal Room ID to join friends.');return true;}
  function partyChanged(info){host.PortalCombatView.syncAuto();if(info.portal)inspector(info.portal);ui.choices.hidden=true;ui.room.hidden=false;ui.builder.hidden=!info.connected;ui.ready.hidden=false;ui.hostStart.hidden=!info.isHost;ui.hostStart.disabled=!info.canStart;ui.create.disabled=info.busy||info.hasPeer;ui.join.disabled=info.busy||info.hasPeer;ui.size.disabled=info.hasPeer;ui.code.disabled=info.hasPeer;text('portalRoomCode',info.room||'No room');text('portalMembers',info.members.map((p,i)=>`${p.name}: ${R.slots(info.size,i)} cards ${p.ready?'✓ Ready':''}`).join(' · '));renderPicker();if(info.message)message(info.message);}
- function solo(){if(!ui||!selectedPortal)return;ui.choices.hidden=true;ui.room.hidden=true;ui.builder.hidden=false;ui.ready.hidden=true;resetSelection();message('Choose four unique owned cards, then Start Portal.');}
+ function solo(){if(!ui||!selectedPortal)return;host.RewardPreview?.render(el('portalDropPreview'),host.RewardPreview.portal(selectedPortal,'solo'));ui.choices.hidden=true;ui.room.hidden=true;ui.builder.hidden=false;ui.ready.hidden=true;resetSelection();message('Choose four unique owned cards, then Start Portal.');}
  // Exact tier comparison deliberately keeps Secret separate from numeric tiers.
  function sameTierPortal(tier,type=selectedPortal?.type){return Object.values(data?.portals||{}).find(p=>p.tier===tier&&p.type===type&&host.InventorySystem.quantity(p.id)>0)||null;}
  function returnMain(note='No Portal of the same Tier remains. Auto Continue stopped.'){
@@ -145,7 +155,7 @@
   bindTouch(ui.root);ui.solo.addEventListener('click',solo);ui.party.addEventListener('click',()=>{ui.choices.hidden=true;ui.room.hidden=false;ui.builder.hidden=true;host.PortalParty.reset();message('Choose 2–4 players and create a Party room.');});
   ui.create.addEventListener('click',()=>host.PortalParty.create(selectedPortal,Number(ui.size.value)));ui.join.addEventListener('click',()=>host.PortalParty.join(ui.code.value));ui.ready.addEventListener('click',()=>{try{host.PortalParty.ready(getWires());}catch(error){message(error.message);}});ui.hostStart.addEventListener('click',()=>host.PortalParty.start());
   el('portalClose')?.addEventListener('click',exit);el('portalJoinStorage')?.addEventListener('click',join);return true;}
- host.PortalsSystem=Object.freeze({KEY,validSave,dropTimeTrial,begin,finish,abort,discard,open,join,exit,startSolo,continueMatch,partyChanged,showSummary,getWires,message,sameTierPortal,nextForAuto,returnMain,refreshTiming,
+ host.PortalsSystem=Object.freeze({KEY,validSave,trialDropPreview,dropTimeTrial,begin,finish,abort,discard,open,join,exit,startSolo,continueMatch,partyChanged,showSummary,getWires,message,sameTierPortal,nextForAuto,returnMain,refreshTiming,
   configure:options=>{bridge=options||{};mount();},get(id){return data?.portals[id]?clone(data.portals[id]):null;},get playerId(){return data?.playerId;},get selected(){return selectedPortal?clone(selectedPortal):null;},get weather(){return bridge.weather?.()||[];},get active(){return setup;},get blocked(){return blocked;},get hostedToday(){return data?daily().hosted:0;},get attempt(){return data?.active?clone(data.active):null;},
   name:()=>bridge.displayName?.()||'Player',flush:()=>!blocked&&persist(),reset:()=>{data=fresh();blocked=false;host.PortalCombatView?.stopAuto();persist();}});
 })(window);
