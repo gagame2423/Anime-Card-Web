@@ -4828,10 +4828,9 @@ async function encryptGameSave(dataString) {
   const checksum = await calculateSaveChecksum(dataString);
   return encodeSaveBase64(JSON.stringify({ format: PROTECTED_SAVE_FORMAT, version: 1, data: dataString, checksum }));
 }
-async function decryptGameSave(encoded) {
+async function authenticateSaveText(decoded, payload = JSON.parse(decoded)) {
   assertSaveCryptoSupport();
   try {
-    const decoded = decodeSaveBase64(encoded), payload = JSON.parse(decoded);
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.format !== PROTECTED_SAVE_FORMAT || payload.version !== 1 || typeof payload.data !== 'string' || new TextEncoder().encode(payload.data).length > SAVE_DATA_MAX_BYTES) throw saveIntegrityError();
     // Require the exact outer serialization as well as authenticated data.
     if (decoded !== JSON.stringify({ format: PROTECTED_SAVE_FORMAT, version: 1, data: payload.data, checksum: payload.checksum })) throw saveIntegrityError();
@@ -4839,6 +4838,25 @@ async function decryptGameSave(encoded) {
     if (!saveChecksumsMatch(actual, payload.checksum)) throw saveIntegrityError();
     return payload.data;
   } catch (error) { if (error.code === 'SAVE_CRYPTO_ERROR') throw error; throw saveIntegrityError(); }
+}
+async function decryptGameSave(encoded) {
+  try { return await authenticateSaveText(decodeSaveBase64(encoded)); }
+  catch (error) { if (error.code === 'SAVE_CRYPTO_ERROR') throw error; throw saveIntegrityError(); }
+}
+async function decodeCloudSaveText(code) {
+  let text, payload;
+  try {
+    const wire = await window.CloudSaveCodec.unpack(code);
+    text = wire.trimStart().startsWith('{') ? wire.trim() : decodeSaveBase64(wire);
+    payload = JSON.parse(text);
+  } catch (_) { throw saveIntegrityError(); }
+  if (payload?.format === PROTECTED_SAVE_FORMAT) return authenticateSaveText(text,payload);
+  // Older JSON exports (including JSON wrapped in Base64) have no protected
+  // envelope. Accept only the complete legacy schema, never a damaged HMAC save.
+  if (payload?.format !== 'anime-card-rng-save' || payload.version !== 1 ||
+      Object.hasOwn(payload,'checksum') || Object.hasOwn(payload,'data') ||
+      window.CloudSaveCodec.size(text) > SAVE_DATA_MAX_BYTES) throw saveIntegrityError();
+  return text;
 }
 function showSaveTransferError(error) {
   const message = error?.message || String(error);
@@ -4893,15 +4911,26 @@ function buildCloudSaveBundle() {
     const value = localStorage.getItem(key);
     if (value !== null) {
       const record=window.BoostClockSystem.translate(key,JSON.parse(value),true,boostWall);
-      storage[key]=key===window.InventorySystem.KEY?window.CloudSaveCodec.compactInventory(record):record;
+      storage[key]=record;
     }
   }
-  const main=storage[STORAGE_KEY],clean={};
-  // The authoritative card records are unlocked + mutations. Inventory rows
-  // are derived from them by the same ownership sanitizer after restore.
-  // Preserve any exceptional inventory-only entry rather than discard it.
-  for(const key of Object.keys(defaultState))if(key!=='lastResultId'&&key!=='weather'&&Object.hasOwn(main,key))clean[key]=main[key];
-  clean.dropChance=main.dropChance||0;
+  const itemKey=window.InventorySystem.KEY;
+  storage[itemKey]=window.InventorySystem.compactForCloud(storage[itemKey],[storage[window.EquipmentSystem.KEY]?.equipped]);
+  const main=storage[STORAGE_KEY],clean={schemaVersion:main.schemaVersion};
+  // Only omit defaults that normalizeState() recreates. Keep receipts,
+  // locked teams and non-default flags; inventory is derived from counts.
+  for(const [key,value] of Object.entries(defaultState)){
+    if(['schemaVersion','lastResultId','weather','cardProgress','upgrades'].includes(key)||!Object.hasOwn(main,key))continue;
+    const saved=main[key];
+    if(saved===value)continue;
+    if(saved&&value&&typeof saved==='object'&&typeof value==='object'&&Object.keys(saved).length===Object.keys(value).length&&
+        window.OnlineUtils.stable(saved)===window.OnlineUtils.stable(value))continue;
+    clean[key]=saved;
+  }
+  const progress=Object.entries(main.cardProgress||{}).filter(([,p])=>!(p?.level===1&&p.exp===0&&Object.keys(p).length===2));
+  if(progress.length)clean.cardProgress=Object.fromEntries(progress);
+  const upgrades=Object.entries(main.upgrades||{}).filter(([key,n])=>!Object.hasOwn(defaultState.upgrades,key)||n!==defaultState.upgrades[key]);
+  if(upgrades.length)clean.upgrades=Object.fromEntries(upgrades);
   clean.weather=Object.fromEntries(['gameSeconds','lastRealTimestamp','lastSchedulerSecond','active'].map(key=>[key,main.weather[key]]));
   const exceptional=Object.fromEntries(Object.entries(main.inventory||{}).filter(([key,row])=>Number(row.count)>Number(clean.mutations?.[key]||0)));
   if(Object.keys(exceptional).length)clean.inventory=exceptional;
@@ -5057,7 +5086,7 @@ function parseCloudSaveBundle(text) {
   result[STORAGE_KEY] = JSON.stringify(normalizeState(JSON.parse(result[STORAGE_KEY])));
   for (const legacyKey of LEGACY_STORAGE_KEYS) if (result[legacyKey]) result[legacyKey] = JSON.stringify(normalizeState(JSON.parse(result[legacyKey])));
   const itemKey = window.InventorySystem.KEY;
-  result[itemKey] = JSON.stringify(window.InventorySystem.sanitizeSave(JSON.parse(result[itemKey])));
+  result[itemKey] = JSON.stringify(window.InventorySystem.restoreCloudItems(JSON.parse(result[itemKey])));
   const equipment = storage[window.EquipmentSystem.KEY];
   if(equipment?.equipped){const items=JSON.parse(result[itemKey]).items;const owned=Array.isArray(items)?items.find(item=>item.id===equipment.equipped):items[equipment.equipped];if(Number(typeof owned==='object'?owned?.quantity??owned?.count:owned)<1||!owned)throw Error('Equipped item is not owned in this save.');}
   return result;
@@ -6180,7 +6209,7 @@ async function applyCloudProgress(payload,options={}){
   if(options.manual!==true)throw Error('Cloud progress is loaded only through the optional Load Cloud Save action.');
   if(isBattleMatchActive()||isSimulationActive()||window.InfinitySystem?.active||window.PortalsSystem?.active||isImportingSave)throw Error('Finish the current activity before loading a Cloud copy.');
   if(options.canApply&&options.canApply()!==true)throw Error('Local progress changed before Cloud restore.');
-  const imported=parseCloudSaveBundle(await decryptGameSave(await window.CloudSaveCodec.unpack(payload)));
+  const imported=parseCloudSaveBundle(await decodeCloudSaveText(payload));
   const gameKeys=getGameSaveKeys(),boostWall=Date.now(),records=Object.fromEntries(gameKeys.map(key=>[key,Object.hasOwn(imported,key)?JSON.stringify(window.BoostClockSystem.translate(key,JSON.parse(imported[key]),false,boostWall)):null]));
   if(options.canApply&&options.canApply()!==true)throw Error('Local progress changed before Cloud restore.');
   const keys=[...gameKeys,window.CloudSaveSystem.META_KEY],previous=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)])),previousAutoRoll=isAutoRolling;
@@ -6201,8 +6230,12 @@ async function applyCloudProgress(payload,options={}){
 }
 
 function cloudProgressSummary(){
-  let strongestPower=0;for(const card of ALL_CARDS){if(!isCardOwned(card.id))continue;for(const variant of getVariantEntries(card.id)){const stats=getDisplayCard(card,variant.mutations);strongestPower=Math.max(strongestPower,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(stats.hp+stats.atk*2)));}}
-  return{totalRolls:Math.min(Number.MAX_SAFE_INTEGER,state.totalRolls||0),strongestPower,timeTrialRoom:window.TimeTrialSystem.bestRoom||0,uniqueCards:getUniqueCount()};
+  let strongestPower=0,strongestCardLevel=0;
+  for(const card of ALL_CARDS){if(!isCardOwned(card.id))continue;for(const variant of getVariantEntries(card.id)){
+    const stats=getDisplayCard(card,variant.mutations),power=Math.min(Number.MAX_SAFE_INTEGER,Math.floor(stats.hp+stats.atk*2));
+    if(power>strongestPower||power===strongestPower&&stats.level>strongestCardLevel){strongestPower=power;strongestCardLevel=stats.level;}
+  }}
+  return{totalRolls:Math.min(Number.MAX_SAFE_INTEGER,state.totalRolls||0),strongestPower,strongestCardLevel,timeTrialRoom:window.TimeTrialSystem.bestRoom||0,uniqueCards:getUniqueCount()};
 }
 window.CloudSaveSystem.configure({
   open:openModal,storageKeys:getGameSaveKeys,summary:cloudProgressSummary,
@@ -6211,8 +6244,8 @@ window.CloudSaveSystem.configure({
   mainKey:STORAGE_KEY,
   capture:()=>({bundle:buildCloudSaveBundle(),summary:cloudProgressSummary()}),
   encode:async bundle=>window.CloudSaveCodec.pack(await encryptGameSave(window.OnlineUtils.stable(bundle))),
-  decode:async payload=>JSON.parse(await decryptGameSave(await window.CloudSaveCodec.unpack(payload))),
-  validate:async payload=>parseCloudSaveBundle(await decryptGameSave(await window.CloudSaveCodec.unpack(payload))),apply:applyCloudProgress
+  decode:async payload=>JSON.parse(await decodeCloudSaveText(payload)),
+  validate:async payload=>parseCloudSaveBundle(await decodeCloudSaveText(payload)),apply:applyCloudProgress
 });
 window.LeaderboardSystem.configure({open:openModal});
 window.PvPSystem.configure({

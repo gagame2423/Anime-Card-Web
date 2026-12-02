@@ -3,20 +3,22 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function accountUser() { return request.auth != null && request.auth.token.firebase.sign_in_provider in ['google.com', 'password']; }
     function owner(uid) { return accountUser() && request.auth.uid == uid; }
-    function summary(s) {
-      return s.keys().hasOnly(['totalRolls','strongestPower','timeTrialRoom','uniqueCards','displayName'])
-        && s.totalRolls is int && s.totalRolls >= 0 && s.totalRolls <= 9007199254740991
+    function scores(s) {
+      return s is map && s.totalRolls is int && s.totalRolls >= 0 && s.totalRolls <= 9007199254740991
         && s.strongestPower is int && s.strongestPower >= 0 && s.strongestPower <= 9007199254740991
         && s.timeTrialRoom is int && s.timeTrialRoom >= 0 && s.timeTrialRoom <= 9007199254740991
         && s.uniqueCards is int && s.uniqueCards >= 0 && s.uniqueCards <= 10000
         && s.displayName is string && s.displayName.size() > 0 && s.displayName.size() <= 40;
+    }
+    function summary(s) {
+      return scores(s) && s.keys().hasOnly(['totalRolls','strongestPower','timeTrialRoom','uniqueCards','displayName']);
     }
     function saveBody(d) {
       return d.keys().hasOnly(['format','revision','digest','payload','manifest','summary','updatedAt'])
         && d.format == 'anime-card-cloud-v1' && d.revision is int && d.revision > 0
         && d.digest is string && d.digest.matches('^[a-f0-9]{64}$')
         && summary(d.summary) && d.updatedAt == request.time
-        && d.payload is string && d.payload.size() > 0 && d.payload.size() <= 90000 && d.manifest == null;
+        && d.payload is string && d.payload.size() > 0 && d.payload.toUtf8().size() <= 850000 && d.manifest == null;
     }
     match /users/{uid} {
       allow get: if owner(uid);
@@ -37,15 +39,24 @@ service cloud.firestore {
       allow get: if accountUser();
       allow list: if accountUser() && request.query.limit != null && request.query.limit <= 50;
       allow delete: if owner(uid);
-      allow create, update: if owner(uid)
-        && request.resource.data.keys().hasOnly(['uid','displayName','totalRolls','strongestPower','timeTrialRoom','uniqueCards','revision','updatedAt'])
+      function standalone(d) {
+        return d.keys().hasOnly(['uid','displayName','totalRolls','strongestPower','strongestCardLevel','timeTrialRoom','uniqueCards','updatedAt'])
+          && d.strongestCardLevel is int && d.strongestCardLevel >= 0 && d.strongestCardLevel <= 100;
+      }
+      // Older clients can still publish their save-linked leaderboard shape.
+      function linkedLegacy(d) {
+        let save = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+        return d.keys().hasOnly(['uid','displayName','totalRolls','strongestPower','timeTrialRoom','uniqueCards','revision','updatedAt'])
+          && d.revision == save.revision
+          && d.displayName == save.summary.displayName
+          && d.totalRolls == save.summary.totalRolls
+          && d.strongestPower == save.summary.strongestPower
+          && d.timeTrialRoom == save.summary.timeTrialRoom
+          && d.uniqueCards == save.summary.uniqueCards;
+      }
+      allow create, update: if owner(uid) && scores(request.resource.data)
         && request.resource.data.uid == uid && request.resource.data.updatedAt == request.time
-        && request.resource.data.revision == getAfter(/databases/$(database)/documents/users/$(uid)).data.revision
-        && request.resource.data.displayName == getAfter(/databases/$(database)/documents/users/$(uid)).data.summary.displayName
-        && request.resource.data.totalRolls == getAfter(/databases/$(database)/documents/users/$(uid)).data.summary.totalRolls
-        && request.resource.data.strongestPower == getAfter(/databases/$(database)/documents/users/$(uid)).data.summary.strongestPower
-        && request.resource.data.timeTrialRoom == getAfter(/databases/$(database)/documents/users/$(uid)).data.summary.timeTrialRoom
-        && request.resource.data.uniqueCards == getAfter(/databases/$(database)/documents/users/$(uid)).data.summary.uniqueCards;
+        && (standalone(request.resource.data) || ('revision' in request.resource.data && linkedLegacy(request.resource.data)));
     }
     match /infinity_leaderboards/{week} {
       function validEntry(d) {

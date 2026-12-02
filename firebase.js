@@ -3,7 +3,7 @@
  'use strict';
  const CONFIG=Object.freeze({apiKey:'AIzaSyBmfGuGndLjYHNMNXchhtR0xAT0vH3tYzM',authDomain:'anime-card-web.firebaseapp.com',projectId:'anime-card-web',storageBucket:'anime-card-web.firebasestorage.app',messagingSenderId:'213612619343',appId:'1:213612619343:web:276b1ee7f432a0e37c2c3a',measurementId:'G-69PXX2Z7L3'});
  const META_KEY='anime_card_rng_cloud_meta_v1',RESTORE_KEY='anime_card_rng_cloud_restore_v1',BOOT_KEY='anime_card_rng_cloud_boot_v1',PROFILE_KEY='anime_card_rng_local_profile_v1';
- const INTERVAL=3600000,MANUAL_GUARD=10000,LEGACY_MAX_BYTES=16*1024*1024,CHUNK_CHARS=120000,U=host.OnlineUtils,codec=host.CloudSaveCodec,doc=host.document;
+ const INTERVAL=3600000,MANUAL_GUARD=10000,DOCUMENT_HARD_LIMIT=1048576,LEGACY_MAX_BYTES=16*1024*1024,CHUNK_CHARS=120000,U=host.OnlineUtils,codec=host.CloudSaveCodec,doc=host.document;
  const BUDGET_KEY='anime_card_rng_cloud_budget_v1',QUOTA_KEY='anime_card_rng_cloud_quota_until_v1',WRITE_LOCK='anime-card-cloud-write-v2';
  const object=v=>Boolean(v&&typeof v==='object'&&!Array.isArray(v)),el=id=>doc?.getElementById(id);
  let bridge={},configured=false,auth=null,db=null,account=null,verified=false,enabled=false,sdkReady=false,initializing=null,identityJob=null,identityTarget=null,epoch=0;
@@ -16,7 +16,7 @@
   const profile={version:1,uid:'local_'+id,name:'Guest '+id.slice(-5).toUpperCase()};try{host.localStorage.setItem(PROFILE_KEY,JSON.stringify(profile));}catch(_){}return profile;
  }
  const profile=localProfile(),guest=Object.freeze({uid:profile.uid,displayName:profile.name,isAnonymous:true,local:true,providerData:[]});
- const freshMeta=()=>({version:1,uid:null,revision:0,digest:'',progressDigest:'',boardDigest:'',dirty:false,displayName:'',autoSync:false});let meta=freshMeta();
+ const freshMeta=()=>({version:1,uid:null,revision:0,digest:'',progressDigest:'',boardDigest:'',boardUid:null,dirty:false,displayName:'',autoSync:false});let meta=freshMeta();
  function readMeta(){try{const saved=JSON.parse(host.localStorage.getItem(META_KEY)||'null');if(saved?.version===1&&(saved.uid===null||typeof saved.uid==='string')&&Number.isSafeInteger(saved.revision)&&saved.revision>=0&&typeof saved.digest==='string'&&typeof saved.dirty==='boolean')meta={...freshMeta(),...saved,autoSync:typeof saved.autoSync==='boolean'?saved.autoSync:Boolean(saved.uid)};}catch(_){}}
  function saveMeta(){try{host.localStorage.setItem(META_KEY,JSON.stringify(meta));return true;}catch(_){return false;}}
  function recoverRestore(){
@@ -63,7 +63,7 @@
  function tooLarge(error){return error?.code==='cloud/too-large'||/document (?:is )?too large|maximum (?:document|request) size|exceeds.*(?:document|byte).*limit/i.test(String(error?.message||''));}
  function noteError(error){if(!tooLarge(error)&&String(error?.code||'').includes('resource-exhausted')){quotaMemory=Math.max(budget().quotaUntil,nextQuotaReset());try{host.localStorage.setItem(QUOTA_KEY,String(quotaMemory));}catch(_){}clearTimer();schedule();}const message=friendly(error);update(message);return message;}
  function friendly(error){const code=String(error?.code||''),message=String(error?.message||'Cloud sync unavailable.');
-  if(tooLarge(error))return 'Cloud save is too large for the compact document. Your local progress is safe. Use Copy Backup Code to keep a complete backup.';
+  if(tooLarge(error))return 'The compressed backup exceeds the 850 KB Cloud limit. Your local progress is safe. Use Copy Backup Code to keep a complete backup.';
   if(code.includes('resource-exhausted')||code==='cloud/quota')return quotaMessage();
   if(host.navigator.onLine===false||/unavailable|network-request-failed|deadline-exceeded/.test(code)||/offline|network connection|timed out/i.test(message))return 'Network offline or unavailable. Local progress is safely saved on this device. Cloud sync will retry at the next scheduled opportunity.';
   if(code.includes('unauthorized-domain'))return 'Add this site to Firebase Authentication Authorized domains. Local play is available.';if(code.includes('popup-blocked'))return 'Allow popups to connect Google. Local play continues.';if(code.includes('popup-closed')||code.includes('cancelled-popup'))return 'Google sign-in cancelled. Local progress is unchanged.';if(code.includes('permission-denied'))return 'Cloud access denied (permission-denied). The Cloud revision may have changed on another device, or the account/rules deny access. Local progress is safe. Choose Upload Local Save or Load Cloud Save.';
@@ -93,7 +93,13 @@
   return host.navigator.locks.request(WRITE_LOCK,{ifAvailable:true},lock=>{if(!lock)throw U.error('Another tab is syncing. Please try again later.','cloud/cooldown');return run();});
  }
  async function readRemote(uid){if(!dataReady())throw U.error(quotaBlocked()?quotaMessage():'Cloud is offline.',quotaBlocked()?'cloud/quota':'cloud/offline');const snap=await U.timeout(db.collection('users').doc(uid).get({source:'server'}));return snap.exists?snap.data():null;}
- function validRemote(remote){return remote?.format==='anime-card-cloud-v1'&&Number.isSafeInteger(remote.revision)&&remote.revision>=1&&typeof remote.digest==='string'&&/^[a-f0-9]{64}$/.test(remote.digest)&&((typeof remote.payload==='string'&&remote.payload.length>0&&U.bytes(remote.payload).length<=LEGACY_MAX_BYTES)||(remote.manifest&&/^[a-f0-9]{32}$/.test(remote.manifest.snapshotId)&&Number.isSafeInteger(remote.manifest.chunks)&&remote.manifest.chunks>0&&remote.manifest.chunks<=200));}
+ function validRemote(remote){
+  if(remote?.format!=='anime-card-cloud-v1'||!Number.isSafeInteger(remote.revision)||remote.revision<1||typeof remote.digest!=='string'||!/^[a-f0-9]{64}$/.test(remote.digest))return false;
+  // Existing single-document saves may predate our upload policy. The
+  // separate legacy chunk reader still uses the historical aggregate limit.
+  if(remote.manifest!=null)return /^[a-f0-9]{32}$/.test(remote.manifest.snapshotId)&&Number.isSafeInteger(remote.manifest.chunks)&&remote.manifest.chunks>0&&remote.manifest.chunks<=200;
+  return typeof remote.payload==='string'&&remote.payload.length>0&&remote.payload.length<=DOCUMENT_HARD_LIMIT&&codec.size(remote.payload)<=DOCUMENT_HARD_LIMIT;
+ }
  // Read-only migration path for previously saved chunk manifests. Never create,
  // delete or rewrite chunks, even on migration or failed saves.
  async function remotePayload(uid,remote){
@@ -127,29 +133,53 @@
   }catch(error){if(error.name==='AbortError'||error instanceof TypeError)throw U.error('Cloud network request timed out or disconnected.','unavailable');throw error;}finally{host.clearTimeout(timeout);}
  }
  const syncedName=()=>String(meta.displayName||account?.displayName||profile.name).trim().slice(0,40)||profile.name;
- async function publish(local,progressDigest,ticket,uid,manual,name){
+ const score=(value,max=Number.MAX_SAFE_INTEGER)=>Number.isFinite(Number(value))?Math.max(0,Math.min(max,Math.floor(Number(value)))):0;
+ function saveSummary(summary,name){
+  return{displayName:name,totalRolls:score(summary.totalRolls),strongestPower:score(summary.strongestPower),
+   timeTrialRoom:score(summary.timeTrialRoom),uniqueCards:score(summary.uniqueCards,10000)};
+ }
+ function publicSummary(uid,summary,name){return{uid,...saveSummary(summary,name),strongestCardLevel:score(summary.strongestCardLevel,100)};}
+ async function publish(local,summary,progressDigest,ticket,uid,manual,name){
   const unchanged=meta.uid===uid&&meta.progressDigest===progressDigest;
-  const summary={...local.summary,displayName:name},boardDigest=await U.hash(U.stable(summary));
-  if(!manual&&unchanged)return{revision:meta.revision,digest:meta.digest,progressDigest,already:true,boardDigest:meta.boardDigest};
-  const payload=await bridge.encode(local.bundle),digest=await U.hash(payload);
-  if(U.bytes(payload).length>codec.MAX_CLOUD_BYTES)throw U.error('Compact save exceeds 90 KB.','cloud/too-large');
+  if(!manual&&unchanged)return{backup:{revision:meta.revision,digest:meta.digest,already:true}};
+  const board=manual?publicSummary(uid,local.summary,name):null,boardDigest=board?await U.hash(U.stable(board)):'';
+  let payload,digest,saveError,boardError,backup=null,boardUpdated=false;
+  try{
+   payload=await bridge.encode(local.bundle);
+   const payloadBytes=codec.size(payload);
+   if(payloadBytes>codec.MAX_CLOUD_BYTES)throw U.error('Compressed save is '+payloadBytes+' bytes; maximum is '+codec.MAX_CLOUD_BYTES+'.','cloud/too-large');
+   digest=await U.hash(payload);
+  }catch(error){if(!manual)throw error;saveError=error;}
   if(!current(ticket,uid)||host.SailingSea?.active)throw Error('Cloud account or activity changed.');
   return withWriteSlot('save',manual,async()=>{
-   // Normal hourly uploads use the stored revision, with the existing rule
-   // requiring revision + 1. A stale device cannot overwrite newer progress.
-   // Only a player's explicit Upload action reads the latest revision.
-   const previous=manual?await readRemote(uid):null;
-   if(manual&&previous&&!validRemote(previous))throw Error('Existing Cloud save is invalid; it was not overwritten.');
-   const oldRevision=manual?(previous?.revision||0):meta.revision,matching=meta.uid===uid&&oldRevision===meta.revision&&(!manual||!previous||previous.digest===meta.digest);
-   if(!current(ticket,uid)||host.SailingSea?.active)throw Error('Cloud account or activity changed.');
-   const same=manual&&Boolean(previous)&&(matching&&unchanged||previous.digest===digest&&U.stable(previous.summary)===U.stable(summary));
-   const revision=same?oldRevision:oldRevision+1,wireDigest=same?previous.digest:digest,writes=[];
-   if(!same)writes.push(writeDoc('users',uid,{format:'anime-card-cloud-v1',revision,digest,payload,manifest:null,summary}));
-   // Public score projection is only part of an explicit manual upload.
-   const boardChanged=manual&&(!matching||meta.boardDigest!==boardDigest);
-   if(boardChanged)writes.push(writeDoc('leaderboards',uid,{uid,...summary,revision}));
-   await commitWrites(uid,writes);
-   return{revision,digest:wireDigest,progressDigest,already:same,boardDigest:boardChanged?boardDigest:meta.boardDigest};
+   if(!saveError){
+    try{
+     // Automatic uploads never read the remote profile; revision + 1 is
+     // checked by Firestore. Manual uploads may check the latest revision.
+     const previous=manual?await readRemote(uid):null;
+     if(previous&&!validRemote(previous))throw Error('Existing Cloud save is invalid; it was not overwritten.');
+     const oldRevision=manual?(previous?.revision||0):meta.revision;
+     const same=Boolean(previous)&&(
+      meta.uid===uid&&oldRevision===meta.revision&&previous.digest===meta.digest&&unchanged||
+      previous.digest===digest&&U.stable(previous.summary)===U.stable(summary)
+     );
+     if(!current(ticket,uid)||host.SailingSea?.active)throw Error('Cloud account or activity changed.');
+     if(!same)await commitWrites(uid,[writeDoc('users',uid,{format:'anime-card-cloud-v1',revision:oldRevision+1,digest,payload,manifest:null,summary})]);
+     backup={revision:same?oldRevision:oldRevision+1,digest:same?previous.digest:digest,already:same};
+    }catch(error){
+     if(!manual)throw error;
+     saveError=error;
+     if(!tooLarge(error)&&String(error?.code||'').includes('resource-exhausted'))noteError(error);
+    }
+   }
+   // A manual upload may publish a score even if the private save does not
+   // fit or its write fails. Both commits share the same budget reservation.
+   // Never retry after a quota rejection, or write a score during auto-sync.
+   if(board&&(meta.boardUid!==uid||meta.boardDigest!==boardDigest)&&current(ticket,uid)&&dataReady()){
+    try{await commitWrites(uid,[writeDoc('leaderboards',uid,board)]);boardUpdated=true;}
+    catch(error){boardError=error;if(String(error?.code||'').includes('resource-exhausted'))noteError(error);}
+   }
+   return{backup,saveError,boardError,boardUpdated,boardDigest};
   });
  }
  async function publishInfinity(uid,week,score,manual=false){
@@ -167,12 +197,24 @@
   if(manual&&Date.now()-budget().lastManual<MANUAL_GUARD){update('Please wait 10 seconds between manual uploads.');return false;}
   busy=true;clearTimer();const ticket=epoch,uid=account.uid;update('Preparing compact Cloud backup…');
   try{
-   const local=capture(),generation=dirty,name=syncedName();
-   const progressDigest=await U.hash(codec.progression(local.bundle,{...local.summary,displayName:name},bridge.mainKey));
+   const local=capture(),generation=dirty,name=syncedName(),summary=saveSummary(local.summary,name);
+   const progressDigest=await U.hash(codec.progression(local.bundle,summary,bridge.mainKey));
    if(!current(ticket,uid)||host.SailingSea?.active)return false;
-   const result=await publish(local,progressDigest,ticket,uid,manual,name);if(!current(ticket,uid))return false;
-   meta={...meta,uid,revision:result.revision,digest:result.digest,progressDigest:result.progressDigest,boardDigest:result.boardDigest,dirty:dirty!==generation,autoSync:true};saveMeta();enabled=true;
-   update(result.already?'Already up to date':meta.dirty?'Saved to Cloud! Newer local changes are queued.':'Saved to Cloud!');return true;
+   const result=await publish(local,summary,progressDigest,ticket,uid,manual,name);if(!current(ticket,uid))return false;
+   if(result.boardUpdated){
+    meta={...meta,boardUid:uid,boardDigest:result.boardDigest};saveMeta();
+    host.dispatchEvent(new host.CustomEvent('cloud-leaderboard-updated'));
+   }
+   if(!result.backup){
+    update((result.boardUpdated?'Leaderboard updated. ':'')+friendly(result.saveError)+(result.boardError?' Leaderboard update failed.':''));
+    return false;
+   }
+   const {revision,digest,already}=result.backup;
+   meta={...meta,uid,revision,digest,progressDigest,dirty:dirty!==generation,autoSync:true};saveMeta();enabled=true;
+   const backupMessage=already?'Already up to date':meta.dirty?'Saved to Cloud! Newer local changes are queued.':'Saved to Cloud!';
+   const boardMessage=result.boardUpdated?'Leaderboard updated.':result.boardError?'Leaderboard: '+friendly(result.boardError):'';
+   update(backupMessage+(boardMessage?(already?'. ':' ')+boardMessage:''));
+   return true;
   }catch(error){if(ticket===epoch){const code=String(error?.code||'');if(code==='cloud/conflict'||code.includes('permission-denied'))pauseCloud(noteError(error));else update(noteError(error));}return false;}
   finally{busy=false;update();schedule();}
  }
@@ -280,7 +322,7 @@
   catch(error){update(noteError(error));return false;}finally{restoring=false;update();schedule();}
  }
  async function logout(){if(disconnecting||restoring)return;disconnecting=true;pendingCredential=null;if(el('cloudPassword'))el('cloudPassword').value='';epoch++;verified=false;enabled=false;clearTimer();meta.autoSync=false;saveMeta();try{await auth?.signOut();account=null;update('Account disconnected. Local progress and gameplay are unchanged.');}catch(error){update(friendly(error));}finally{disconnecting=false;update();}}
- function localRows(){return[{uid:(account||guest).uid,displayName:(meta.displayName||account?.displayName||profile.name).slice(0,40),...(bridge.summary?.()||{totalRolls:0,strongestPower:0,timeTrialRoom:0,uniqueCards:0})}];}
+ function localRows(){return[publicSummary((account||guest).uid,bridge.summary?.()||{},syncedName())];}
  async function leaderboardView(metric='totalRolls'){
   if(!['totalRolls','strongestPower','timeTrialRoom'].includes(metric))throw Error('Unknown leaderboard.');if(!dataReady())return{rows:localRows(),localOnly:true,message:quotaBlocked()?quotaMessage():undefined};
   try{const result=await U.timeout(db.collection('leaderboards').orderBy(metric,'desc').limit(50).get({source:'server'}));return{rows:result.docs.map(d=>d.data()),localOnly:false};}catch(error){update(noteError(error));schedule();return{rows:localRows(),localOnly:true,message:friendly(error)};}

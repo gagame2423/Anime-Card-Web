@@ -29,6 +29,7 @@
     description:'Ancient pirate chest overflowing with hidden riches from the Grand Line.'
   });
   const definitions = new Map([...Object.entries(POTIONS),[TREASURE_CHEST.id,TREASURE_CHEST]]);
+  const catalogIds = new Set(definitions.keys());
   const hasOwn = (object, id) => Object.prototype.hasOwnProperty.call(object, id);
   // Retired IDs must not reappear through generic items or older imports.
   const isRetired = id => typeof id === 'string' && id.toLowerCase() === 'vnd_potion';
@@ -63,6 +64,53 @@
       tier: String(base.tier ?? entry.tier ?? 'common').trim().toLowerCase(),
       quantity: countOf(typeof raw === 'number' || typeof raw === 'string' ? raw : entry.quantity ?? entry.count),
       metadata: entry.metadata && typeof entry.metadata === 'object' ? entry.metadata : {} };
+  }
+  const VISUAL_FIELDS=['name','description','type','icon','image','tier'];
+  const CATALOG_FIELDS=new Set(['id','quantity','metadata',...VISUAL_FIELDS]);
+  function relicVisual(id,row) {
+    if(row?.type!=='relic'||row.id!==id||!host.RelicSystem?.validItem(row))return null;
+    const {relic,binding}=row.metadata,display=host.RelicSystem.createItem(id,relic);
+    display.description=host.RelicSystem.describe(relic,binding);
+    return display;
+  }
+  function compactForCloud(saved,keepIds=[]) {
+    const record=sanitizeSave(saved);
+    if(!record?.items||Array.isArray(record.items))return record;
+    const items=[],keep=new Set(keepIds);
+    for(const [id,row] of Object.entries(record.items)){
+      // Preserve unknown items and custom fields, including zero-count rows.
+      if(!row||typeof row!=='object'){items.push([id,row]);continue;}
+      if(catalogIds.has(id)&&safeId(id)){
+        const canonical=normalizeItem(id,0);
+        const standard=row.id===id&&Number.isSafeInteger(row.quantity)&&row.quantity>=0&&
+          Object.keys(row).every(key=>CATALOG_FIELDS.has(key))&&VISUAL_FIELDS.every(key=>row[key]===canonical[key])&&
+          row.metadata&&typeof row.metadata==='object'&&!Array.isArray(row.metadata)&&!Object.keys(row.metadata).length;
+        if(standard){if(row.quantity||keep.has(id))items.push([id,row.quantity]);continue;}
+      }
+      const visual=relicVisual(id,row);
+      if(visual){
+        const slim={...row};
+        for(const field of VISUAL_FIELDS)if(field!=='type'&&row[field]===visual[field])delete slim[field];
+        items.push([id,slim]);
+      }else items.push([id,row]);
+    }
+    const compact={...record,items:Object.fromEntries(items)};
+    for(const key of ['buffs','paused','receipts'])if(compact[key]&&!Object.keys(compact[key]).length)delete compact[key];
+    if(compact.misses===0)delete compact.misses;
+    if(compact.hextechPending===null)delete compact.hextechPending;
+    if(compact.treasureChests===0)delete compact.treasureChests;
+    return compact;
+  }
+  function restoreCloudItems(saved) {
+    const record=sanitizeSave(saved);
+    const hydrate=(id,row)=>{
+      const visual=relicVisual(id,row);if(!visual)return row;
+      const restored={...row};
+      for(const field of VISUAL_FIELDS)if(!hasOwn(restored,field))restored[field]=visual[field];
+      return restored;
+    };
+    if(Array.isArray(record.items))return {...record,items:record.items.map(row=>hydrate(row?.id,row))};
+    return {...record,items:Object.fromEntries(Object.entries(record.items).map(([id,row])=>[id,hydrate(id,row)]))};
   }
   function blank() { return { version: 3, hextechPending:null, receipts: {}, paused: {}, items: Object.fromEntries([...Object.keys(POTIONS),TREASURE_CHEST.id].map(id => [id, normalizeItem(id)])), buffs: {}, misses: 0 }; }
   function read() {
@@ -126,15 +174,16 @@
   }
 
   function quantity(id) { return safeId(id) && hasOwn(data.items, id) ? data.items[id].quantity || 0 : 0; }
-  function registerItem(item) {
+  function registerItem(item, staticCatalog=true) {
     if (!item || !safeId(item.id) || hasOwn(POTIONS, item.id) || item.id===TREASURE_CHEST.id) return false;
     definitions.set(item.id, { ...item });
+    if(staticCatalog)catalogIds.add(item.id);else catalogIds.delete(item.id);
     data.items[item.id] = normalizeItem(item.id, { ...data.items[item.id], ...item, quantity: quantity(item.id) });
     persist(); return true;
   }
   function grant(id, count = 1, definition) {
     if (!safeId(id) || !Number.isFinite(Number(count)) || Number(count) < 1) return false;
-    if (definition && !hasOwn(POTIONS, id)) registerItem({ ...definition, id });
+    if (definition && !hasOwn(POTIONS, id)) registerItem({ ...definition, id },false);
     if (!hasOwn(data.items, id)) data.items[id] = normalizeItem(id);
     const before = quantity(id);
     data.items[id].quantity = Math.min(Number.MAX_SAFE_INTEGER, before + countOf(count));
@@ -291,6 +340,6 @@
       timer.classList.toggle('is-active', seconds > 0&&!item.boostPaused);
     }
   }
-  function reset() { definitions.clear(); for (const [id, item] of Object.entries(POTIONS)) definitions.set(id, item); definitions.set(TREASURE_CHEST.id,TREASURE_CHEST); data = blank(); revision++; persist(); }
-  host.InventorySystem = Object.freeze({ KEY, TREASURE_CHEST, renderAmount,buyHextech,settleHextech,pendingHextech:()=>data.hextechPending?JSON.parse(JSON.stringify(data.hextechPending)):null, transactItems, get revision(){return revision;}, flush: persist, reload: () => { data = read(); revision++; settle(); }, configure: options => { bridge = options || {}; }, getDropMultiplier, MAX_KNOWN_DROP_MULTIPLIER, scaleDrop, sanitizeSave, POTIONS, BATTLE_DROP_IDS, DURATION_MS, SUPER_DURATION_MS, SUPER_BASE, craft, list, activeEffects, getItem, registerItem, quantity, grant, grantOnce, transactOnce, remove, use, multiplier, combatTurnMs, tick, dropChance, potionDropTable, rollVictoryDrop, formatQuantity, renderGrid, reset, getPity: () => data.misses });
+  function reset() { definitions.clear(); catalogIds.clear(); for(const id of Object.keys(POTIONS))catalogIds.add(id); catalogIds.add(TREASURE_CHEST.id); for (const [id, item] of Object.entries(POTIONS)) definitions.set(id, item); definitions.set(TREASURE_CHEST.id,TREASURE_CHEST); data = blank(); revision++; persist(); }
+  host.InventorySystem = Object.freeze({ KEY, TREASURE_CHEST, renderAmount,buyHextech,settleHextech,pendingHextech:()=>data.hextechPending?JSON.parse(JSON.stringify(data.hextechPending)):null, transactItems, get revision(){return revision;}, flush: persist, reload: () => { data = read(); revision++; settle(); }, configure: options => { bridge = options || {}; }, getDropMultiplier, MAX_KNOWN_DROP_MULTIPLIER, scaleDrop, sanitizeSave, compactForCloud, restoreCloudItems, POTIONS, BATTLE_DROP_IDS, DURATION_MS, SUPER_DURATION_MS, SUPER_BASE, craft, list, activeEffects, getItem, registerItem, quantity, grant, grantOnce, transactOnce, remove, use, multiplier, combatTurnMs, tick, dropChance, potionDropTable, rollVictoryDrop, formatQuantity, renderGrid, reset, getPity: () => data.misses });
 })(window);
