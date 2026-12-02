@@ -306,7 +306,7 @@
   if(!editable()||blocked||!validTeam()||host.GameStartup?.failed)return false;
   settleLocalWeek();if(blocked)return false;
   busy=true;cancelSetupWork();closeVariants(false);renderSetup();try{runWeek=week();const players=bridge.units(selections);if(players.length!==4||new Set(players.map(u=>String(u.card.id))).size!==4)throw Error('Choose four different owned cards.');runId=U.token();sessionOrbs=0;runMessage='';
-   combat=host.InfinityCombat.create(players,runWeek,{onWave:rewardWave,onUnitDefeated:bridge.onUnitDefeated,isWeatherActive:bridge.isWeatherActive,addWeather:bridge.addWeather,onLog:host.InfinityViewSystem.log,onFloatingText:host.InfinityViewSystem.float,onRender:()=>host.InfinityViewSystem.render(),onTurn:host.InfinityViewSystem.turn,onAttack:host.InfinityViewSystem.attack,prepare:(bs,engine)=>{bs.startedAt=Date.now();bridge.prepare?.(bs);host.InfinityViewSystem.mount(bs,engine,battleInfo());}});
+   combat=host.InfinityCombat.create(players,runWeek,{onWave:rewardWave,onUnitDefeated:bridge.onUnitDefeated,onTakedown:bridge.onTakedown,isWeatherActive:bridge.isWeatherActive,addWeather:bridge.addWeather,onLog:host.InfinityViewSystem.log,onFloatingText:host.InfinityViewSystem.float,onRender:()=>host.InfinityViewSystem.render(),onTurn:host.InfinityViewSystem.turn,onAttack:host.InfinityViewSystem.attack,prepare:(bs,engine)=>{bs.startedAt=Date.now();bridge.prepare?.(bs);host.InfinityViewSystem.mount(bs,engine,battleInfo());}});
    renderBattle();schedule();return true;
   }catch(error){if(!combat)host.InfinityViewSystem.release();text('infinityStatus',error.message);return false;}finally{busy=false;if(!combat)scheduleSetup();}
  }

@@ -396,7 +396,7 @@
   // Main-thread presentation. Enemy generation and actual inventory access
   // stay here; the worker receives only combat blueprints and planning targets.
   const doc=host.document;
-  const moduleNames=['cards','skins','category','elements','mutations','levels','grimoire','yuno','requiem','reagan','fate','spooky_passives','gomen','shibuya','companions','combat_stats','dragon_skills','relic_combat','tower_200_passives','ragna_passives','mourner','akatsuki_passives','enten','titan_passives','turn_phase','baller_passives','tensura_passives','sins_passives','bleach_passives','hextech_passives','content_passives','passives','relics'];
+  const moduleNames=['cards','stat_potential','artifacts','skins','category','elements','mutations','levels','grimoire','yuno','requiem','reagan','fate','spooky_passives','gomen','shibuya','companions','combat_stats','dragon_skills','relic_combat','tower_200_passives','ragna_passives','mourner','akatsuki_passives','enten','titan_passives','turn_phase','baller_passives','tensura_passives','sins_passives','bleach_passives','hextech_passives','content_passives','god_valley_passives','passives','relics'];
   function resourceURLs(){
     const declarations=[...doc.querySelectorAll('script[data-game-script]')].map(s=>s.src);
     return moduleNames.map(name=>declarations.find(url=>new URL(url).pathname.endsWith('/'+name+'.js'))||new URL(name+'.js',doc.baseURI).href);

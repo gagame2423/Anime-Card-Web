@@ -56,7 +56,12 @@
   const raw=Object.hasOwn(value,'treasureChests')?value.treasureChests:(legacy&&typeof legacy==='object'?legacy.quantity??legacy.count:legacy);
   const n=Number(raw),treasureChests=Number.isFinite(n)?Math.min(Number.MAX_SAFE_INTEGER,Math.max(0,Math.floor(n))):0;
   const items=array?value.items.filter(item=>item?.id!==TREASURE_ID):Object.fromEntries(Object.entries(value.items).filter(([id])=>id!==TREASURE_ID));
-  return {...value,items,treasureChests};
+  const compact={...value,items,treasureChests};
+  // Worthiness and non-default rolls travel with the two cube counts.
+  // Empty legacy/default maps need no representation on disk or on the wire.
+  if(compact.statPotential&&typeof compact.statPotential==='object'&&!Array.isArray(compact.statPotential)&&!Object.keys(compact.statPotential).length)delete compact.statPotential;
+  if(compact.godValleyPending===null)delete compact.godValleyPending;
+  return compact;
  }
  // Use only progression for comparison. The live clock still travels in a
  // snapshot, but changing weather/time alone must not produce a cloud write.

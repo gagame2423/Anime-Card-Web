@@ -37,10 +37,12 @@
    },
    onCombatHeal:(bs,source,target,n)=>{float(target,'+'+Math.round(n).toLocaleString('en-US'),'heal',n);sound('heal');},
    onCombatShieldImpact:(bs,source,target,blocked,broken)=>{sound(broken?'shield_break':'shield_hit');if(broken)float(target,'SHIELD BREAK','shield');},
+   onTakedown:options.onTakedown,
    onUnitDefeated:(bs,v,u)=>{if(!alive(v)){sound('knockout');options.onDefeat?.(v,u);}},
    showBattleFloatingText:(u,t,tone)=>{if(tone!=='damage'&&tone!=='heal'){float(u,t,tone);if(tone==='dodge')sound('dodge');}}
   });
   battle.spatial={scale:.17,time:0,point:u=>orbs.get(u)||null,radius:u=>orbs.get(u)?.r||0,
+   moveBack(a,b){const front=orbs.get(a),rear=orbs.get(b);if(front&&rear){[front.x,rear.x]=[rear.x,front.x];[front.y,rear.y]=[rear.y,front.y];}},
    facing:u=>{const p=orbs.get(u);return p?{x:p.vx,y:p.vy}:null;},
    emit(shape,source,label){fx({kind:'shape',shape:{...shape},side:side(source),label});sound('skill_cast');}};
   function nearest(u,list=engine.tacticalTargets(battle,u)){
@@ -156,7 +158,7 @@
   function remainingSeconds(p,turns){const n=Number(turns);return Number.isFinite(n)&&n>0?Math.max(0,(n-1)*S.TURN_SECONDS+Math.max(0,p.nextTick-time)):0;}
   function status(p){
    const summary=engine.getCombatStatusSummary(p.u,battle);
-   return {...summary,effects:summary.effects.map(e=>({...e,seconds:remainingSeconds(p,e.turns)})),passive:engine.getPassiveTooltipData(p.u),counters:engine.getBallPassiveProgress(battle,p.u).map(c=>({...c,seconds:remainingSeconds(p,c.turns)})),counts:{attacks:p.u.passiveState?.ownAttackCount||0,hits:engine.getHitCounts(p.u).hits,followUps:engine.getHitCounts(p.u).followUps,turns:p.u.passiveState?.ownTurnCount||0,kills:p.u.passiveState?.kills||0}};
+   return {...summary,effects:summary.effects.map(e=>({...e,seconds:remainingSeconds(p,e.turns)})),passive:engine.getPassiveTooltipData(p.u),counters:[...engine.getBallPassiveProgress(battle,p.u),...engine.getGodValleyBadges(p.u,battle).filter(c=>c.tone!=='buff').map((c,i)=>({...c,key:'gv-'+i,detail:c.label}))].map(c=>({...c,seconds:remainingSeconds(p,c.turns)})),counts:{attacks:p.u.passiveState?.ownAttackCount||0,hits:engine.getHitCounts(p.u).hits,followUps:engine.getHitCounts(p.u).followUps,turns:p.u.passiveState?.ownTurnCount||0,kills:p.u.passiveState?.kills||0}};
   }
   function outcome(){return {winner,reason,time,done};}
   return Object.freeze({battle,originalPlayer,originalEnemy,engine,orbs,events,logs,step,status,outcome,writeLog:log,drainAudio:()=>sounds.splice(0),

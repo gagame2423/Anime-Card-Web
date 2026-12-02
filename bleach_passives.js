@@ -1,6 +1,7 @@
 /* Bleach skills: deterministic battle hooks, scoped copy state and bounded companions. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createBleachSkills?.__bleach_passivesWrapped)return;
  const instances=new WeakMap();
  host.createBleachSkills=function(api){
@@ -29,7 +30,7 @@
     api.hit(bs,u,enemy,atk(u)*5,{specialAttack:true,bleachAbsolute:true});
    }api.log('[PASSIVE] Hakka no Togame · Absolute Zero.','passive');}finally{c.absoluteBusy=false;}
   }
-  function hakka(bs,u,n){const c=state(u,RUK);c.hakka=Math.min(100,c.hakka+(api.watch?.gain(u,n)??n));absolute(bs,u);}
+  function hakka(bs,u,n){const c=state(u,RUK);c.hakka=Math.min(100,c.hakka+(api.watch?.resource(u,n)??n));absolute(bs,u);}
   const prepared=new WeakMap();
   function beforeAttack(bs,u,target,options={}){
    if(!u||!target||options.bleachAbsolute||options.bleachSkill)return;
@@ -61,7 +62,7 @@
    if(!u||!target||out?.skipped||!alive(u))return;
    for(const id of IDS)if(has(u,id))scope(u,id,()=>{
     const c=state(u,id);if(c.processed===c.attacks)return;c.processed=c.attacks;
-    if(id===RUK&&c.attacks%2===0&&random()<.60&&alive(target)&&api.allowed(target,u)&&api.status(target,'freezeTurns',2,u))hakka(bs,u,10);
+    if(id===RUK&&c.attacks%2===0&&random()<potentialRate(u,.60)&&alive(target)&&api.allowed(target,u)&&api.status(target,'freezeTurns',2,u))hakka(bs,u,10);
     if(id===ULQ){
      if(c.form==='murcielago'&&c.attacks%2===0)for(const enemy of [...enemies(bs,u)].slice(0,3))api.hit(bs,u,enemy,atk(u)*.70,{specialAttack:true,bleachSkill:true});
      if(!options.isFollowUp&&!options.bleachSkill)ulquiorraChain(bs,u,target);
@@ -84,7 +85,7 @@
     const enemy=alive(target)?target:enemies(bs,u)[0];if(!enemy)break;
     const segunda=c.form==='resurreccion',out=api.follow(bs,u,enemy,segunda?.50:.30,{bleachChain:true});if(out.skipped||out.outOfTurn)break;
     if(segunda){api.heal(u,u.maxHp*.003,'Segunda Etapa',bs,u);if(c.shieldTurns>0&&c.shieldCap>0){const missing=c.shieldCap-api.shieldValue(u,c.shieldTag);if(missing>0)api.shield(u,Math.min(missing,u.maxHp*.03),c.shieldTag);}}
-    else{c.vista=Math.min(100,c.vista+(api.watch?.gain(u,1)??1));release(bs,u);}
+    else{c.vista=Math.min(100,c.vista+(api.watch?.resource(u,1)??1));release(bs,u);}
    }
   }
   function result(u,target){return{hit:false,damage:0,killed:false,target,attacker:u};}

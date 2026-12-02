@@ -8,12 +8,12 @@
   const RAGNA='boss-event-ragna',WOLTE='woltekamui',IDS=Object.freeze([RAGNA,WOLTE]);
   const {has,alive,allies,enemies,team,runtime,atk,random}=api;
   const state=(unit,id)=>api.passiveRuntimeFor(unit,id).ragna ||= {rage:0,nextBleed:false};
-  function counted(bs,u,options={}){if(has(u,RAGNA)&&!options.isCounter){const c=state(u,RAGNA);const n=1+Math.floor(Math.min(1-Number.EPSILON,random())*5);c.rage=Math.min(300,c.rage+(api.watch?.gain(u,n)??n));}}
+  function counted(bs,u,options={}){if(has(u,RAGNA)&&!options.isCounter){const c=state(u,RAGNA);const n=1+Math.floor(Math.min(1-Number.EPSILON,random())*5);c.rage=Math.min(300,c.rage+(api.watch?.resource(u,n)??n));}}
   function critical(bs,u,target,result){if(has(u,RAGNA)&&result?.critical&&result.hit&&!result.dodged&&!result.reflected&&alive(target)&&api.allowed(target,u))api.status(target,'freezeTurns',2,u);}
   function fatal(bs,u){
    if(!has(u,RAGNA)||api.reviveForbidden(u))return false;
    const c=state(u,RAGNA);if(c.rage<100)return false;
-   c.rage-=100;u.hp=Math.max(1,Math.floor(u.maxHp*.50));u.defeated=false;api.addAtk(u,.20);
+   c.rage-=100;u.hp=Math.max(1,Math.floor(u.maxHp*(host.StatPotential?.rate(u,.50)??.50)));u.defeated=false;api.addAtk(u,.20);
    const line=team(bs,u),index=line.indexOf(u);if(index>=0)line.splice(index,1);line.unshift(u);bs[line===bs.playerTeam?'playerIndex':'enemyIndex']=0;
    api.indices(bs);api.refresh(u);api.log('[PASSIVE] Dragon Slayer · 100 Rage consumed; frontline revival, +20% ATK.','passive');return true;
   }

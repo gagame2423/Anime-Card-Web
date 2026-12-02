@@ -4020,6 +4020,55 @@ const CARDS = [
       uncopyable: true
     },
     image: "assets/cards/gumball.png"
+  },
+  {
+    id: "the-lich", name: "The Lich", element: "Dark", rarity: "Secret", chance: 333000000,
+    requiredWeather: "Reaper", category: ["Unhuman", "Mastermind", "Cartoon", "Villian", "PureEvil"],
+    stats: { hp: 231000, atk: 56400 }, image: "assets/cards/thelich.png",
+    passive: { name: "Doom Aura", tags: ["poison", "summon", "revival", "support"],
+      description: "Immune to Hypnosis and other mind control. Each attack has a 33% chance to inflict Poison for 3 turns, dealing 33% ATK each turn. Unhuman kills have a 66% chance to summon a clone with 66% of the enemy's stats and its original passive. Inevitability: While last in the living lineup, each fallen teammate has a 33% chance to return with 66% of its original battle stats and Doom Aura without Inevitability. That teammate cannot revive or be cloned again." }
+  },
+  {
+    id: "rock-xebec", name: "Rock Xebec", element: "Fire", rarity: "Secret", chance: 400000000,
+    treasureOnly: true, category: ["Pirate", "Swordman", "Brutal", "AntiVillian", "Army", "Captain"],
+    stats: { hp: 139000, atk: 53100 }, image: "assets/cards/rockxebec.png",
+    passive: { name: "Rock Pirate", tags: ["special_attack", "shield_pierce", "bleed", "stun", "support"],
+      description: "While alive, each living Pirate teammate gives both that teammate and Xebec +25% max HP and 10% damage reduction. Every 3rd attack strikes up to 2 enemies for 200% ATK through Shields. Against shielded targets, deal an extra 20% damage directly to HP. On attack 10, stun all enemies for 10 turns. Each attack has a 10% chance to inflict Bleed for 3 turns at 60% ATK per turn." }
+  },
+  {
+    id: "gold-roger", name: "GolD Roger", element: "Fire", rarity: "Secret", chance: 500000000,
+    treasureOnly: true, category: ["Pirate", "Swordman", "AntiHero", "Captain", "Army"],
+    stats: { hp: 202000, atk: 77200 }, image: "assets/cards/goldroger.png",
+    passive: { name: "Pirate King", tags: ["bleed", "dodge", "follow_up", "scaling"],
+      description: "Each attack inflicts Bleed for 1 turn at 50% ATK per turn. After attack 10, become immune to Stun for the rest of the battle. Attacks against shielded targets deal +100% damage. Consecutive hits on the same enemy add +3% damage per previous hit. Before attack 10, dodge with a 40% chance; a dodge gives +50% damage to the next attack. Breaking an enemy Shield triggers a follow-up for 70% ATK." }
+  },
+  {
+    id: "prime-whitebeard", name: "Prime WhiteBeard", element: "Holy", rarity: "Secret", chance: 0,
+    evolutionOnly: true, evolvesFrom: "whitebeard", category: ["Pirate", "Swordman", "AntiHero", "Captain", "Brutal"],
+    stats: { hp: 202000, atk: 77200 }, image: "assets/cards/primewhitebeard.png",
+    passive: { name: "World Shattered", tags: ["special_attack", "aoe", "stun", "dispel"],
+      description: "Each attack has a 10% chance to Stun for 3 turns. Attacks against stunned enemies deal +50% damage. Every 3rd attack also blasts all enemies for 55% ATK and breaks Shields it hits. Every 5th attack deals 120% ATK to the target and removes its buffs." }
+  },
+  {
+    id: "charlotte-linlin", name: "Charlotte Linlin", element: "Holy", rarity: "Secret", chance: 450000000,
+    treasureOnly: true, category: ["Human", "Pirate", "Brutal", "Villian", "Swordman"],
+    stats: { hp: 182000, atk: 44500 }, image: "assets/cards/charlottelinlin.png",
+    passive: { name: "Soul Fruit", tags: ["revival", "stun", "poison", "healing", "mimic"],
+      description: "Enter with 5 FSoul; kills grant 1 FSoul (cap: 10). Survive fatal damage by spending 1 FSoul, healing 25% max HP and replacing the active Homie. Tree: 40% chance to Stun for 1 turn per attack. Mushroom: enemies that damage this team take Poison for 2 turns at 25% of the damage they dealt per turn. Flower: each attack heals 1% max HP. Ghost: copies the original passive of the most recent enemy Linlin defeated, if eligible." }
+  },
+  {
+    id: "shiki", name: "Shiki", element: "Electric", rarity: "Secret", chance: 300000000,
+    treasureOnly: true, category: ["Pirate", "Villian", "Swordman", "Brutal", "Human"],
+    stats: { hp: 221000, atk: 54100 }, image: "assets/cards/shiki.png",
+    passive: { name: "Float Fruit", tags: ["dodge", "counter", "support"],
+      description: "On entry, send the strongest enemy to the back of its lineup. While Shiki lives, enemies cannot forcibly rearrange his team. Dodge with a 20% chance and counter an avoided attack for 150% of that attack's damage." }
+  },
+  {
+    id: "figarland-garling", name: "Figarland Garling", element: "Water", rarity: "Secret", chance: 550000000,
+    treasureOnly: true, category: ["Unhuman", "Hero", "Swordman", "Pirate", "Brutal", "Supporter"],
+    stats: { hp: 472000, atk: 28900 }, image: "assets/cards/figarlandgarling.png",
+    passive: { name: "Celestial Dragon", tags: ["scaling", "support", "shield_break"],
+      description: "Each attack grants +1% ATK, stacking to +100%. While Garling lives, teammates gain +25% ATK and +25% max HP. Each attack against a shielded target also removes 25% of its current Shield. When a teammate dies, grant all living allies, including Garling, status immunity for 5 turns." }
   }
 ];
 

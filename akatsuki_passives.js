@@ -1,6 +1,7 @@
 /* Akatsuki combat only. No inventory writes, timers or progression state. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createAkatsukiSkills?.__akatsuki_passivesWrapped)return;
  const instances=new WeakMap();
  host.createAkatsukiSkills=function(api){
@@ -21,8 +22,8 @@
   function cleanse(u,complete=false){const r=runtime(u);r.akatsukiPoison=[];r.akatsukiVoodoo=[];r.akatsukiMiss=null;r.akatsukiHypnosis=null;r.akatsukiHealBlock=0;if(complete){protectedBurns.delete(u);r.burn=[];r.bleed=[];r.akatsukiPaper=0;}else restoreBurn(u);}
   function clearBuffs(u){for(const id of IDS){const c=api.passiveRuntimeFor(u,id)?.akatsuki;if(c){c.healBuffs=[];c.yata=false;}}}
   function hasClone(u){return api.passiveIds(u).some(id=>cloneSkills.has(id));}
-  function cloneChance(u,base){return Math.min(1,base+(runtime(u).akatsukiPuppets?.some(p=>alive(p.owner)&&has(p.owner,'sasori'))?.10:0));}
-  function paper(u,n,owner){if(!api.allowed(u,owner))return;const r=runtime(u);r.akatsukiPaper=Math.min(Number.MAX_SAFE_INTEGER,(r.akatsukiPaper||0)+(api.watch?.gain(owner,n)??n));r.akatsukiPaperOwner=owner;refresh(u);}
+  function cloneChance(u,base){const puppet=runtime(u).akatsukiPuppets?.find(p=>alive(p.owner)&&has(p.owner,'sasori'));return Math.min(1,potentialRate(u,base)+(puppet?potentialRate(puppet.owner,.10):0));}
+  function paper(u,n,owner){if(!api.allowed(u,owner))return;const r=runtime(u);r.akatsukiPaper=Math.min(Number.MAX_SAFE_INTEGER,(r.akatsukiPaper||0)+(api.watch?.resource(owner,n)??n));r.akatsukiPaperOwner=owner;refresh(u);}
   function shieldGranted(u){const r=runtime(u);if((r.akatsukiPaper||0)<5||!(r.shield>0))return;r.akatsukiPaper-=5;state(u,'itachi-awakened').yata=false;api.breakShield(u,r.akatsukiPaperOwner);log('[PASSIVE] Paper consumed 5 stacks and broke a new shield.','passive');}
   const paperReduction=u=>(runtime(u).akatsukiPaper||0)*.01;
   function puppet(bs,owner,skills=[]){
@@ -66,10 +67,10 @@
   }
   function dodgeChance(u){return u?.akatsukiCrow?.30:has(u,'konan')?.20:0;}
   function dodge(bs,u){if(has(u,'konan')){api.heal(u,u.maxHp*.10,'Paper Genkai',bs,u);api.add(u,'atk',api.watch?.gain(u,.05)??.05);}}
-  function misses(bs,u,options={}){if(options.akatsukiMissChecked)return false;options.akatsukiMissChecked=true;return runtime(u).akatsukiMiss?.turns>0&&random()<.15;}
+  function misses(bs,u,options={}){if(options.akatsukiMissChecked)return false;options.akatsukiMissChecked=true;return runtime(u).akatsukiMiss?.turns>0&&random()<potentialRate(runtime(u).akatsukiMiss?.owner,.15);}
   function immune(u,meta){return Boolean((meta.passiveAttack||meta.specialAttack)&&isPain(u)&&painState(u).path==='Deva'&&!painState(u).nagato);}
   function incoming(bs,attacker,u,meta){
-   if(has(u,'kisame-hoshigaki')&&(bs.turnCount||0)<=state(u,'kisame-hoshigaki').domainUntil&&alive(attacker)&&api.allowed(attacker,u)&&random()<.50){const r=runtime(attacker);r.hindredTurns=Math.max(r.hindredTurns||0,2);r.hindredAppliedTurn=bs.turnCount;}
+   if(has(u,'kisame-hoshigaki')&&(bs.turnCount||0)<=state(u,'kisame-hoshigaki').domainUntil&&alive(attacker)&&api.allowed(attacker,u)&&random()<potentialRate(u,.50)){const r=runtime(attacker);r.hindredTurns=Math.max(r.hindredTurns||0,2);r.hindredAppliedTurn=bs.turnCount;}
   }
   function reflect(bs,u,source,amount,meta={}){
    if(!(amount>0)||!alive(source)||meta.akatsukiReflect||meta.grimoireReflection||meta.fateAbsorb||meta.championRedirect)return;
@@ -82,11 +83,11 @@
   }
   function fatal(bs,u,source){
    if(noLife(u)||u.championPermanentDeath)return false;
-   if(has(u,'itachi-awakened')){const c=state(u,'itachi-awakened');if((c.revives||0)<2){c.revives=(c.revives||0)+1;u.defeated=false;u.hp=Math.max(1,Math.round(u.maxHp*(c.revives===1?.50:.30)));
+   if(has(u,'itachi-awakened')){const c=state(u,'itachi-awakened');if((c.revives||0)<2){c.revives=(c.revives||0)+1;u.defeated=false;u.hp=Math.max(1,Math.round(u.maxHp*potentialRate(u,c.revives===1?.50:.30)));
     if(c.revives===1&&source){api.clearBuffs(source);clearBuffs(source);api.status(source,'stunTurns',2,u);}else if(c.revives===2){api.cleanse(u);cleanse(u,true);api.baseAttack(u);}
     refresh(u);return true;}}
-   if(has(u,'kakuzu')){const c=state(u,'kakuzu');if(c.hearts>=1){c.hearts--;const lost=pick(c.stolen||[]);if(lost){api.removeCopy(u,lost);c.stolen=c.stolen.filter(id=>id!==lost);}const element=pick(u.akatsukiElements||[]);u.akatsukiElements=(u.akatsukiElements||[]).filter(e=>e!==element);u.hp=Math.max(1,Math.round(u.maxHp*.50));u.defeated=false;refresh(u);return true;}}
-   if(has(u,'orochimaru')){const c=state(u,'orochimaru');if(!c.revived){c.revived=true;u.hp=Math.max(1,Math.round(u.maxHp*.50));u.defeated=false;api.back(bs,u);refresh(u);return true;}}
+   if(has(u,'kakuzu')){const c=state(u,'kakuzu');if(c.hearts>=1){c.hearts--;const lost=pick(c.stolen||[]);if(lost){api.removeCopy(u,lost);c.stolen=c.stolen.filter(id=>id!==lost);}const element=pick(u.akatsukiElements||[]);u.akatsukiElements=(u.akatsukiElements||[]).filter(e=>e!==element);u.hp=Math.max(1,Math.round(u.maxHp*potentialRate(u,.50)));u.defeated=false;refresh(u);return true;}}
+   if(has(u,'orochimaru')){const c=state(u,'orochimaru');if(!c.revived){c.revived=true;u.hp=Math.max(1,Math.round(u.maxHp*potentialRate(u,.50)));u.defeated=false;api.back(bs,u);refresh(u);return true;}}
    return false;
   }
   function reviveAlly(bs,u){if(noExternalRevive(u)||u.championPermanentDeath||api.generated(u))return false;const caster=allies(bs,u,false).find(v=>alive(v)&&has(v,'orochimaru')&&api.canRevive(bs,v,u,'snake_revive'));if(!caster||!api.admitRevive(bs,caster,u,'snake_revive'))return false;const base=u.akatsukiBaseStats||api.base(u);api.replaceStats(u,base.hp*1.3,base.atk*1.3,u);u.hp=u.maxHp;u.defeated=false;runtime(u).champion.deathHandled=false;runtime(u).champion.akatsukiPermanentHandled=false;api.back(bs,u);refresh(u);return true;}
@@ -102,9 +103,9 @@
    if(has(u,'pain')&&!u.akatsukiPath){const c=painState(u);if(!c.nagato){c.completed ||= [];if(!c.completed.includes(c.path))c.completed.push(c.path);if(c.completed.length===6){c.nagato=true;const previous=c.path;c.path='Nagato';api.percent(u,'atk','rinnegan-asura',0);api.percent(u,'hp','rinnegan-asura',0);api.watch?.change(u,previous,c.path);c.clones=[];for(const name of PATHS){const clone=api.summon(bs,u,'nagato',.20,.20,name);if(clone){clone.akatsukiPath=name;c.clones.push(clone);entry(bs,clone);}}log('[PASSIVE] Pain transformed into Nagato.','passive');}else path(bs,u,pick(PATHS.filter(p=>!c.completed.includes(p))));}}
   }
   function killed(bs,u,victim){
-   if(has(u,'kakuzu')){const c=state(u,'kakuzu');c.hearts=Math.min(5,(c.hearts||0)+(api.watch?.gain(u,1)??1));c.stolen ||= [];
-    if(random()<.33){const id=pick(api.passiveIds(victim,true));if(id&&api.scope(u,'kakuzu',()=>api.copy(bs,u,id)))c.stolen.push(id);}
-    if(random()<.66){const options=[victim.card.element,...(victim.akatsukiElements||[])].filter(e=>e!==u.card.element&&!(u.akatsukiElements||[]).includes(e)),element=pick(options);if(element)(u.akatsukiElements ||= []).push(element);}
+   if(has(u,'kakuzu')){const c=state(u,'kakuzu');c.hearts=Math.min(5,(c.hearts||0)+(api.watch?.resource(u,1)??1));c.stolen ||= [];
+    if(random()<potentialRate(u,.33)){const id=pick(api.passiveIds(victim,true));if(id&&api.scope(u,'kakuzu',()=>api.copy(bs,u,id)))c.stolen.push(id);}
+    if(random()<potentialRate(u,.66)){const options=[victim.card.element,...(victim.akatsukiElements||[])].filter(e=>e!==u.card.element&&!(u.akatsukiElements||[]).includes(e)),element=pick(options);if(element)(u.akatsukiElements ||= []).push(element);}
    }
    if(has(u,'pain')&&!u.akatsukiPath){if(api.ownTurn(bs,u))advancePain(bs,u);else painState(u).pendingPaths=Math.min(6,(painState(u).pendingPaths||0)+1);}
   }
@@ -115,13 +116,13 @@
   function painAttack(bs,u,target,options={}){
    const c=painState(u),mode=c.path,out=result(u,target),special={...options,specialAttack:true};
    if(c.nagato){hitResult(bs,u,target,1,{...options,specialAttack:false},out);const clones=(c.clones||[]).filter(alive),n=Math.min(clones.length,1+Math.floor(random()*6));for(const clone of shuffle(clones).slice(0,n)){if(!alive(u))break;const enemy=alive(target)?target:enemies(bs,u)[0];if(!enemy)break;const shot=painAttack(bs,clone,enemy,{isFollowUp:true,followOwner:u,linkedAttack:true});out.damage+=shot.damage||0;out.killed ||= shot.killed;}return out;}
-   if(mode==='Deva'){if(!api.ownTurn(bs,u,options))return {...out,skipped:true,charging:true};c.charge=(c.charge||0)+(api.watch?.gain(u,1)??1);if(c.charge<3)return {...out,skipped:true,charging:true};for(const enemy of [...enemies(bs,u)])hitResult(bs,u,enemy,2,special,out);c.charge=0;return out;}
+   if(mode==='Deva'){if(!api.ownTurn(bs,u,options))return {...out,skipped:true,charging:true};c.charge=(c.charge||0)+(api.watch?.resource(u,1)??1);if(c.charge<3)return {...out,skipped:true,charging:true};for(const enemy of [...enemies(bs,u)])hitResult(bs,u,enemy,2,special,out);c.charge=0;return out;}
    hitResult(bs,u,target,1,{...options,specialAttack:false},out);
    if(mode==='Preta')api.heal(u,out.damage*.25,'Preta Path',bs,u);
    if(mode==='Animal'&&alive(u)&&random()<api.followChance(bs,u,.50)){const line=team(bs,u),behind=bs.mode==='auto-chess'&&u.grid?line.filter(v=>v!==u&&alive(v)&&v.grid&&(line===bs.playerTeam?v.grid.y>u.grid.y:v.grid.y<u.grid.y)).sort((a,b)=>Math.max(Math.abs(a.grid.x-u.grid.x),Math.abs(a.grid.y-u.grid.y))-Math.max(Math.abs(b.grid.x-u.grid.x),Math.abs(b.grid.y-u.grid.y)))[0]:line.slice(line.indexOf(u)+1).find(alive),enemy=alive(target)?target:enemies(bs,u)[0];if(behind&&enemy)api.assist(bs,behind,enemy,atk(behind),u);}
    if(out.hit&&alive(target)&&api.allowed(target,u)){
-    if(mode==='Human'&&random()<.20)runtime(target).akatsukiHypnosis={turns:1,applied:bs.turnCount,owner:u};
-    if(mode==='Naraka'&&random()<.25){api.disable(target,1,bs,u);for(const ally of allies(bs,u))api.heal(ally,u.maxHp*.10,'Naraka Path',bs,u);}
+    if(mode==='Human'&&random()<potentialRate(u,.20))runtime(target).akatsukiHypnosis={turns:1,applied:bs.turnCount,owner:u};
+    if(mode==='Naraka'&&random()<potentialRate(u,.25)){api.disable(target,1,bs,u);for(const ally of allies(bs,u))api.heal(ally,u.maxHp*.10,'Naraka Path',bs,u);}
    }
    return out;
   }
@@ -133,7 +134,7 @@
    if(move===0){hit(target,1.1,{ignoreShield:true});if(alive(target)&&api.allowed(target,u)){api.status(target,'stunTurns',1,u);runtime(target).incomingVulnerabilityTurns=Math.max(2,runtime(target).incomingVulnerabilityTurns||0);runtime(target).incomingVulnerabilityPct=Math.max(.10,runtime(target).incomingVulnerabilityPct||0);}}
    if(move===1){const burning=runtime(target).burn.some(e=>e.turns>0);api.dot(target,'burn',3,atk(u)*.25,u,{uncleansable:true});if(burning){const extra=pick(enemies(bs,u).filter(v=>v!==target));if(extra)api.dot(extra,'burn',3,atk(u)*.25,u,{uncleansable:true});}out.hit=true;}
    if(move===2){hit(target,1.5);if(alive(target)&&target.hp<target.maxHp*.15){api.seal(bs,u,target);out.killed=true;}if(alive(u)){c.yata=true;api.shield(u,u.maxHp*.30,null);}}
-   if(move===3)for(const enemy of [...enemies(bs,u)]){const before=out.damage;hit(enemy,.50);if(out.damage>before&&alive(enemy)&&api.allowed(enemy,u))runtime(enemy).akatsukiMiss={turns:2,applied:bs.turnCount};}
+   if(move===3)for(const enemy of [...enemies(bs,u)]){const before=out.damage;hit(enemy,.50);if(out.damage>before&&alive(enemy)&&api.allowed(enemy,u))runtime(enemy).akatsukiMiss={turns:2,applied:bs.turnCount,owner:u};}
    if(move===4){hit(target,1.2);for(const enemy of shuffle(enemies(bs,u).filter(v=>v!==target)).slice(0,3))hit(enemy,.3);}
    if(move===5){const shielded=runtime(target).shield>0;hit(target,.5);if(alive(target)){if(shielded)hit(target,.70,{ignoreShield:true});else api.status(target,'stunTurns',2,u);}}
    if(move===6){const line=enemies(bs,u),at=line.indexOf(target),nearest=bs.mode==='auto-chess'&&target.grid?line.filter(v=>v!==target&&v.grid).sort((a,b)=>Math.max(Math.abs(a.grid.x-target.grid.x),Math.abs(a.grid.y-target.grid.y))-Math.max(Math.abs(b.grid.x-target.grid.x),Math.abs(b.grid.y-target.grid.y))).slice(0,2):[line[at-1],line[at+1]].filter(Boolean);hit(target,1.8);for(const enemy of nearest)hit(enemy,.40);}
@@ -155,8 +156,8 @@
    hitResult(bs,u,target,1,{...options,specialAttack:false},out);
    if(id==='konan'&&out.hit&&alive(target))paper(target,1,u);
    if(id==='deidara'&&c.attacks%3===0)for(const enemy of shuffle(enemies(bs,u)).slice(0,3))hitResult(bs,u,enemy,.40,special,out);
-   if(id==='orochimaru'&&out.hit&&alive(target)&&api.allowed(target,u)&&random()<.25)(runtime(target).akatsukiPoison ||= []).push({turns:3,damage:atk(u)*.10,owner:u});
-   if(id==='hidan'&&out.hit&&alive(target)&&runtime(target).bleed.some(e=>e.turns>0)&&random()<.66){let mark=(runtime(target).akatsukiVoodoo ||= []).find(v=>v.owner===u);if(!mark){mark={owner:u};runtime(target).akatsukiVoodoo.push(mark);}Object.assign(mark,{turns:3,applied:bs.turnCount});}
+   if(id==='orochimaru'&&out.hit&&alive(target)&&api.allowed(target,u)&&!api.blocked?.(bs,target,'poison')&&random()<potentialRate(u,.25))(runtime(target).akatsukiPoison ||= []).push({turns:3,damage:host.StatPotential?.amount(u,atk(u)*.10)??atk(u)*.10,owner:u});
+   if(id==='hidan'&&out.hit&&alive(target)&&!api.blocked?.(bs,target,'akatsukiVoodoo')&&runtime(target).bleed.some(e=>e.turns>0)&&random()<potentialRate(u,.66)){let mark=(runtime(target).akatsukiVoodoo ||= []).find(v=>v.owner===u);if(!mark){mark={owner:u};runtime(target).akatsukiVoodoo.push(mark);}Object.assign(mark,{turns:3,applied:bs.turnCount});}
    return out;
   }
   function startTurn(bs,actor){
@@ -171,7 +172,7 @@
       puppet.lastHealTick=now;api.heal(u,u.maxHp*.01,'Puppet',bs,owner);
      }
     }
-    if(bs.mode!=='ball-arena'&&u!==actor&&has(u,'deidara')&&team(bs,u).includes(actor)&&random()<.40){const enemy=pick(enemies(bs,u));if(enemy)api.hit(bs,u,enemy,atk(actor)*.50,{specialAttack:true});}
+    if(bs.mode!=='ball-arena'&&u!==actor&&has(u,'deidara')&&team(bs,u).includes(actor)&&random()<potentialRate(u,.40)){const enemy=pick(enemies(bs,u));if(enemy)api.hit(bs,u,enemy,atk(actor)*.50,{specialAttack:true});}
    }
    const r=runtime(actor);for(const poison of r.akatsukiPoison||[]){if(poison.turns>0&&alive(actor))api.poisonDamage(bs,poison.owner,actor,poison.damage);poison.turns--;}
    r.akatsukiPoison=(r.akatsukiPoison||[]).filter(p=>p.turns>0);restoreBurn(actor);
@@ -180,7 +181,7 @@
    if(out?.skipped)return;
    for(const enemy of enemies(bs,actor))if(has(enemy,'itachi-awakened'))state(enemy,'itachi-awakened').lastEnemyAttack=Math.max(0,out?.damage||0);
    if(bs.mode==='ball-arena'&&!options.isFollowUp&&!options.isCounter)
-    for(const owner of allies(bs,actor,false))if(alive(owner)&&has(owner,'deidara')&&random()<.40){
+    for(const owner of allies(bs,actor,false))if(alive(owner)&&has(owner,'deidara')&&random()<potentialRate(owner,.40)){
      const enemy=pick(enemies(bs,owner));if(enemy)api.hit(bs,owner,enemy,atk(actor)*.50,{specialAttack:true});
     }
   }
@@ -191,7 +192,7 @@
    if(r.akatsukiHealBlock>0&&r.akatsukiHealApplied!==now)r.akatsukiHealBlock--;
    if(actor.akatsukiCrow){const owner=actor.akatsukiCrowOwner,line=team(bs,actor);if(alive(actor)&&alive(owner)){line.splice(line.indexOf(actor),1);line.push(actor);bs[line===bs.playerTeam?'playerIndex':'enemyIndex']=line.indexOf(owner);api.indices(bs);}}
   }
-  function hypnosisTarget(bs,u,fallback){return runtime(u).akatsukiHypnosis?.turns>0&&random()<.80?pick(allies(bs,u,false))||fallback:fallback;}
+  function hypnosisTarget(bs,u,fallback){return runtime(u).akatsukiHypnosis?.turns>0&&random()<potentialRate(runtime(u).akatsukiHypnosis?.owner,.80)?pick(allies(bs,u,false))||fallback:fallback;}
   function badges(u){const r=runtime(u),rows=[];if(r.burn.some(e=>e.uncleansable&&e.turns>0))rows.push({label:'BLACK FLAME',icon:'♨',tone:'debuff',category:'status'});if(r.akatsukiPaper)rows.push({label:'PAPER '+r.akatsukiPaper,icon:'▤',tone:'debuff',category:'status'});if(r.akatsukiPoison?.length)rows.push({label:'POISON '+Math.max(...r.akatsukiPoison.map(p=>p.turns))+'t',icon:'☠',tone:'debuff',category:'status'});if(r.akatsukiVoodoo?.length)rows.push({label:'VOODOO',icon:'◈',tone:'debuff',category:'status'});if(r.akatsukiPuppets?.some(p=>alive(p.owner)))rows.push({label:'PUPPET · ATK +10% / HP +15%',icon:'♟',tone:'buff',category:'buff'});if(has(u,'kakuzu'))rows.push({label:'HEART '+(state(u,'kakuzu').hearts||0)+'/5 · '+(u.akatsukiElements||[]).join('/'),icon:'♥',tone:'passive',category:'passive'});if(isPain(u))rows.push({label:'RINNEGAN · '+(painState(u).path||'Awaiting impact')+(painState(u).path==='Deva'?' '+(painState(u).charge||0)+'/3':''),icon:'◉',tone:'passive',category:'passive'});if(has(u,'itachi-awakened')){const c=state(u,'itachi-awakened');rows.push({label:'TECHNIQUES '+(c.pool?.length||0)+' · COOLDOWN '+(c.cooldown||0),icon:'◉',tone:'passive',category:'passive'});}return rows;}
   const skills={IDS,PATHS,state,painState,entry,counted,attack,skipTurn,cloneChance,hasClone,hasLife,uncloneable,noLife,noExternalRevive,reviveAlly,died,killed,fatal,interceptHeal,dodgeChance,dodge,misses,immune,incoming,reflect,damaged,startTurn,endTurn,hypnosisTarget,observeAttack,rememberBurn,restoreBurn,cleanse,clearBuffs,shieldGranted,shieldBroken:u=>{state(u,'itachi-awakened').yata=false;},paperReduction,badges};
   instances.set(api,skills);return skills;

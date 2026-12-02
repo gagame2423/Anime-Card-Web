@@ -1,6 +1,7 @@
 /* Wind / Bizare / Shadow Tower skills. Runtime only; isolated per battle engine. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createRequiemSkills?.__requiemWrapped)return;
  host.createRequiemSkills=function(api){
   const WIND='tower-champion-wind',SPR='tower-champion-bizare',STWR='tower-champion-shadow-200';
@@ -51,7 +52,7 @@
   function prepare(bs,u,target,options){
    const next={...options};
    if(!options.isCounter){
-    const supporters=allies(bs,u).filter(a=>a!==u&&has(a,STWR)&&!api.stunned(a)&&api.canFollow(a)&&random()<.12);
+    const supporters=allies(bs,u).filter(a=>a!==u&&has(a,STWR)&&!api.stunned(a)&&api.canFollow(a)&&random()<potentialRate(a,.12));
     if(supporters.length){next.requiemSupport=supporters;next.damageMultiplier=(next.damageMultiplier||1)*1.2;}
    }
    if(has(u,WIND)&&(runtime(u).ownAttackCount||0)%2===0){
@@ -74,7 +75,7 @@
      const victim=alive(target)?target:api.enemyFront(bs,supporter);if(victim)hit(bs,supporter,victim,atk(supporter)*1.2,{requiemSupport:true});
     }
    }
-   if(id(u)===STWR&&random()<.12){if(bs.mode==='ball-arena')bs.ballExtraAttacker=u;else bs.requiemExtraSide=bs.playerTeam.includes(u)?'player':'enemy';}
+   if(id(u)===STWR&&random()<potentialRate(u,.12)){if(bs.mode==='ball-arena')bs.ballExtraAttacker=u;else bs.requiemExtraSide=bs.playerTeam.includes(u)?'player':'enemy';}
   }
   function chain(bs,u,target,options={}){
    const result=options.grimoireInitialResult || api.attack(bs,u,target,{...options,requiemChain:true});
@@ -86,9 +87,9 @@
    }
    return result;
   }
-  function taken(bs,u){if(id(u)===WIND&&random()<.21){const c=state(u);c.pendingGuard=true;c.guardCreatedAt=bs.turnCount||0;log('[PASSIVE] The Fuuto Wind: 21% guard for the next enemy turn.','passive');}}
+  function taken(bs,u){if(id(u)===WIND&&random()<potentialRate(u,.21)){const c=state(u);c.pendingGuard=true;c.guardCreatedAt=bs.turnCount||0;log('[PASSIVE] The Fuuto Wind: 21% guard for the next enemy turn.','passive');}}
   function reduction(bs,u){return has(u,WIND)&&state(u,WIND).guardTurn===(bs?.turnCount||0) ? .21 : 0;}
-  function fatal(bs,u){if(id(u)!==SPR||state(u).survived||random()>=.33)return false;state(u).survived=true;u.hp=1;u.defeated=false;refresh(u);return true;}
+  function fatal(bs,u){if(id(u)!==SPR||state(u).survived||random()>=potentialRate(u,.33))return false;state(u).survived=true;u.hp=1;u.defeated=false;refresh(u);return true;}
   function kill(bs,u){if(id(u)===STWR&&alive(u)){api.hpBonus(u,.12);api.atkBonus(u,.12);}}
   function death(bs,u){if(alive(u))return;if((api.rawId(u)===STWR||has(u,STWR))&&!state(u,STWR).deathUsed){state(u,STWR).deathUsed=true;u.championPermanentDeath=true;for(const enemy of enemies(bs,u))status(enemy,'stunTurns',5,u);}}
   return {WIND,SPR,STWR,checkLastStand:bs=>{for(const u of api.all(bs))if(alive(u))lastStanding(bs,u);},turn,cleanse,afflicted,prepare,after,chain,taken,reduction,fatal,kill,death,multiplier:u=>has(u,WIND)&&state(u,WIND).lastStand?1.5:1};

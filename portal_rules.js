@@ -33,20 +33,23 @@
  function unit(wire,owner){
   const card=host.ALL_CARDS.find(c=>c.id===wire?.cardId);
   if(!card||!Number.isInteger(wire.level)||wire.level<1||wire.level>1000||!Array.isArray(wire.mutationIds)||wire.mutationIds.length>2||new Set(wire.mutationIds).size!==wire.mutationIds.length||wire.mutationIds.some(id=>!host.MUTATION_BY_ID[id]))throw Error('Invalid Portal card selection.');
-  let hp=card.stats.hp,attack=card.stats.atk;
-  const factors=host.MutationSystem.factors(wire.mutationIds);hp*=factors.hp;attack*=factors.atk;
-  const level=host.CardLevelSystem.normalizeLevel(wire.level),scale=host.CardLevelSystem.statMultiplier(level);hp=Math.max(1,Math.round(hp*scale));attack=Math.max(1,Math.round(attack*scale));
+  const P=host.StatPotential,statPotential=wire.statPotential===undefined?P.ZERO_STATS:wire.statPotential;
+  if(!P.validStats(statPotential))throw Error('Invalid Portal Stat Potential.');
+  const level=host.CardLevelSystem.normalizeLevel(wire.level),scale=host.CardLevelSystem.statMultiplier(level);
+  const stats=P.statsAt(card,scale,host.MutationSystem.factors(wire.mutationIds),statPotential),hp=Math.max(1,stats.hp),attack=Math.max(1,stats.atk);
   if(wire.relic!==undefined&&wire.relic!==null&&!host.RelicSystem.validRoll(wire.relic))throw Error('Invalid Portal Relic.');
   if(wire.mimicPool!==undefined&&(card.id!=='gumball'||!host.PassiveSystem.validMimicPool(wire.mimicPool)))throw Error('Invalid Portal mimic pool.');
-  return host.RelicSystem.applyToUnit({card:clone(card),display:{name:card.name,hp,atk:attack,image:card.image},level,mutations:wire.mutationIds.map(id=>host.MUTATION_BY_ID[id]),hp,maxHp:hp,atk:attack,defeated:false,portalOwnerId:owner,...(card.id==='gumball'?{mimicPool:wire.mimicPool||[]}: {})},wire.relic);
+  if(wire.artifact!=null&&(!host.ArtifactSystem.validRoll(wire.artifact)||!host.ArtifactSystem.compatible(card,wire.artifact)))throw Error('Invalid Portal Artifact.');
+  return host.ArtifactSystem.applyToUnit(host.RelicSystem.applyToUnit({card:clone(card),progressCardId:card.id,statPotential:[...statPotential],display:{name:card.name,hp,atk:attack,image:card.image},level,mutations:wire.mutationIds.map(id=>host.MUTATION_BY_ID[id]),hp,maxHp:hp,atk:attack,defeated:false,portalOwnerId:owner,...(card.id==='gumball'?{mimicPool:wire.mimicPool||[]}: {})},wire.relic),wire.artifact);
  }
  function enemies(portal){if(!validPortal(portal))throw Error('Invalid Portal modifiers.');return definition(portal).base.map(row=>{const original=host.ALL_CARDS.find(c=>c.id===row.id);if(!original)throw Error('Missing Portal opponent.');const hp=Math.round(row.hp*MULTIPLIERS[portal.tier]),atk=Math.round(row.atk*MULTIPLIERS[portal.tier]);const card={...clone(original),element:portal.element};return {card,display:{name:card.name,image:card.image,hp,atk},level:1,mutations:[],hp,maxHp:hp,atk,defeated:false,isPortalEnemy:true};});}
  function generator(seed){let value=seed>>>0;return ()=>{value=(value+0x6D2B79F5)>>>0;let t=Math.imul(value^value>>>15,1|value);t^=t+Math.imul(t^t>>>7,61|t);return ((t^t>>>14)>>>0)/4294967296;};}
  function createCombat(players,portal,seed,options={}){
-  const random=generator(seed),kills={},seen=new WeakSet();
+  const random=generator(seed),kills={},seen=new WeakSet(),worthiness=Object.create(null);
   function ownerOf(source){const visited=new Set();while(source&&!visited.has(source)){if(source.portalOwnerId)return source.portalOwnerId;visited.add(source);source=source.companionOwner||source.championOwner||source.expansionOwner||source.hermesOwner||source.questOwner||source.reaganOwner||source.shibuyaOwner||source.iskandarOwner;}return null;}
   let battle;
   const engine=host.PassiveSystem.createIsolated({random,getCardById:id=>host.ALL_CARDS.find(c=>c.id===id),isWeatherActive:name=>(options.weather||[]).includes(name),appendBattleLog:options.log,showBattleFloatingText:options.float,renderBattleStats:options.render,
+   onTakedown:(bs,victim,source)=>{const credit=host.StatPotential.creditOriginal(bs,source,victim);if(!credit?.owner)return;const tally=worthiness[credit.owner] ||= Object.create(null);tally[credit.id]=(tally[credit.id]||0)+1;},
    onUnitDefeated:(bs,victim,source)=>{if(!bs.enemyTeam.includes(victim)||seen.has(victim))return;seen.add(victim);const owner=ownerOf(source);if(owner)kills[owner]=(kills[owner]||0)+1;}});
   battle={mode:'portal',portal:clone(portal),playerTeam:players,enemyTeam:enemies(portal),playerIndex:0,enemyIndex:0,turn:'player',finished:false,isBattling:true,championChoices:{aqua:'hp'}};
   // The modifier is part of the starting stat base and is applied once, before passive buffs.
@@ -55,8 +58,8 @@
   const finish=winner=>{if(winner){battle.finished=true;battle.isBattling=false;battle.portalWinner=winner;}return winner;};
   finish(engine.checkBattleWinner(battle));
   function step(){if(battle.finished)return battle.portalWinner;const result=engine.resolveTurn(battle);return finish(result.winner||engine.checkBattleWinner(battle));}
-  function digest(){return host.OnlineUtils.stable({turn:battle.turn,count:battle.turnCount||0,winner:battle.portalWinner||'',kills,teams:[battle.playerTeam,battle.enemyTeam].map(line=>line.map(u=>({id:u.card.id,hp:u.hp,maxHp:u.maxHp,atk:u.atk,dead:Boolean(u.defeated),shield:u.passiveState?.shield||0,attacks:u.passiveState?.ownAttackCount||0,status:[u.passiveState?.stunTurns||0,u.passiveState?.freezeTurns||0]})))});}
-  return Object.freeze({battle,engine,kills,step,digest});
+  function digest(){return host.OnlineUtils.stable({turn:battle.turn,count:battle.turnCount||0,winner:battle.portalWinner||'',kills,teams:[battle.playerTeam,battle.enemyTeam].map(line=>line.map(u=>({id:u.card.id,hp:u.hp,maxHp:u.maxHp,atk:u.atk,dead:Boolean(u.defeated),potential:u.statPotential||null,artifact:u.artifact||null,shield:u.passiveState?.shield||0,attacks:u.passiveState?.ownAttackCount||0,status:[u.passiveState?.stunTurns||0,u.passiveState?.freezeTurns||0]})))});}
+  return Object.freeze({battle,engine,kills,worthiness,step,digest});
  }
  host.PortalRules=Object.freeze({MULTIPLIERS,BASE,ELEMENTS,CATEGORIES,TYPES,definition,typeOf,image,renderIcon,integer,tierName,tierRank,turnMs,advanceTarget,validPortal,create,item,beanRange,rewardChances,slots,unit,enemies,generator,createCombat});
 })(window);

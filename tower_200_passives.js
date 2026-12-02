@@ -1,6 +1,7 @@
 /* Floor 200 skills: battle-local counters, additive bonuses and status hooks. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createTower200Skills?.__tower_200_passivesWrapped)return;
  const instances=new WeakMap();
  host.createTower200Skills=function(api){
@@ -25,7 +26,7 @@
     if(afflicted&&blocked(current,u,key))return{block:true};
     return{value,after:afflicted?()=>statusApplied(current,u,value?.source||api.currentSource?.()||current?.tower200Actor):null};
   },(target,key,value)=>key==='champion'&&value?observe(bs,u,value):value);}
-  function dotFactor(bs,source,kind){return kind==='burn'&&enabled(bs)&&source&&allies(bs,source,false).some(u=>has(u,ESCANOR))?2:1;}
+  function dotFactor(bs,source,kind){const owner=kind==='burn'&&enabled(bs)&&source&&allies(bs,source,false).find(u=>has(u,ESCANOR));return owner?(host.StatPotential?.relative(owner,2)??2):1;}
   let webRunning=false;
   function statusApplied(bs,target,source){
    if(!enabled(bs)||!source||!alive(target)||webRunning)return;
@@ -55,7 +56,7 @@
   }
   function after(bs,u,target,result,options={}){
    if(options.isCounter||result.skipped||!alive(u))return;
-   if(has(u,YHWACH)&&result.hit&&alive(target)&&random()<.60&&api.allowed(target,u))api.dot(target,'bleed',2,atk(u)*.30,u);
+   if(has(u,YHWACH)&&result.hit&&alive(target)&&random()<potentialRate(u,.60)&&api.allowed(target,u))api.dot(target,'bleed',2,atk(u)*.30,u);
    if(options.isFollowUp||!has(u,FLORENTINO)||state(u,FLORENTINO).attacks%3!==0||!api.canFollow(u))return;
    let hits=0;
    for(let n=0;n<3&&alive(u)&&api.canFollow(u)&&enemies(bs,u).length;n++){
@@ -65,7 +66,7 @@
    }
    if(hits===3&&alive(u)){state(u,FLORENTINO).immuneUntil=turn(bs)+3;api.log('[PASSIVE] Flower Dance · Status immunity for 3 turns.','passive');}
   }
-  function offensive(bs,source,target){return bs&&has(source,YHWACH)&&allies(bs,source).length===1&&runtime(target).bleed?.some(e=>e.turns>0)?1.35:1;}
+  function offensive(bs,source,target){return bs&&has(source,YHWACH)&&allies(bs,source).length===1&&runtime(target).bleed?.some(e=>e.turns>0)?(host.StatPotential?.relative(source,1.35)??1.35):1;}
   function bled(bs,target,amount){if(!(amount>0)||!enabled(bs))return;for(const owner of all(bs))if(alive(owner)&&has(owner,YHWACH)&&api.team(bs,owner)!==api.team(bs,target))api.heal(owner,amount,'AUSWAHLEN',bs,owner);}
   function once(map,bs,victim){let seen=map.get(bs);if(!seen){seen=new WeakSet();map.set(bs,seen);}if(seen.has(victim))return false;seen.add(victim);return true;}
   function killed(bs,victim){if(!enabled(bs)||alive(victim)||!once(kills,bs,victim))return;for(const owner of all(bs))if(alive(owner)&&has(owner,YHWACH)&&api.team(bs,owner)!==api.team(bs,victim))api.addAtk(owner,api.watch?.gain(owner,.10)??.10);}

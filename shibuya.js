@@ -1,6 +1,7 @@
 /* Shibuya combat hooks. Battle-local state only; no saves, rewards or quest writes. */
 (function(host){
   'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createShibuyaSkills?.__shibuyaWrapped)return;
   host.createShibuyaSkills=function(api){
     const IDS=Object.freeze(['jogo','true-mahito','todo','dagon','choso','haruta','mechamaru','hanami','sukuna-shibuya','shibuya-shark','shibuya-whales','shibuya-fish']);
@@ -16,14 +17,14 @@
       if(options.isCounter)return;
       for(const key of IDS)if(has(u,key)){
         const c=state(u,key);c.attacks++;
-        if(key==='jogo'&&c.domain)c.meteor=(c.meteor||0)+(api.watch?.gain(u,1)??1);
+        if(key==='jogo'&&c.domain)c.meteor=(c.meteor||0)+(api.watch?.resource(u,1)??1);
         if(key==='sukuna-shibuya'){c.fuga=(c.fuga||0)+(api.watch?.gain(u,1)??1);api.heal(u,u.maxHp*.03,'FUGA',bs,u);}
       }
       if(u.shibuyaPuppet&&alive(u))api.heal(u,u.maxHp*.02,'PUPPET',bs,u);
     }
     function prepare(bs,u,target,options){
       let multiplier=1;
-      if(has(u,'true-mahito')){const c=state(u,'true-mahito');c.pendingDouble=random()<.15;if(c.pendingDouble)multiplier*=2;}
+      if(has(u,'true-mahito')){const c=state(u,'true-mahito');c.pendingDouble=random()<potentialRate(u,.15);if(c.pendingDouble)multiplier*=2;}
       if(has(u,'haruta')){const weakest=Math.min(...enemies(bs,u).map(enemy=>atk(enemy)));const c=state(u,'haruta');c.guarded=atk(target)>weakest;if(!c.guarded)multiplier*=3;}
       if(has(u,'choso'))state(u,'choso').edge=false;
       return {...options,damageMultiplier:(Number(options.damageMultiplier)||1)*multiplier};
@@ -41,7 +42,8 @@
     }
     function followBonus(bs,u,chance){
       if(chance>.53||!api.hasFollowUp(u))return 0;
-      return allies(bs,u,false).some(owner=>has(owner,'todo')&&front(bs,owner)!==owner)?.053:0;
+      const owner=allies(bs,u,false).find(owner=>has(owner,'todo')&&front(bs,owner)!==owner);
+      return owner?potentialRate(owner,.053):0;
     }
     function canProtect(bs,target){
       return allies(bs,target,false).find(owner=>has(owner,'todo')&&!state(owner,'todo').protected);
@@ -83,7 +85,7 @@
     }
     function summon(bs,owner,victim,hp,attack,kind,card=null){
       if(!api.canSummon(owner)||!api.canSpawn(bs,owner,kind)||(victim&&!api.canClone(victim)))return null;
-      const unit=api.summon(bs,owner,victim,Math.max(1,Math.floor(hp)),Math.max(1,Math.floor(attack)),kind,card);
+      const unit=api.summon(bs,owner,victim,Math.max(1,Math.floor(host.StatPotential?.amount(owner,hp)??hp)),Math.max(1,Math.floor(host.StatPotential?.amount(owner,attack)??attack)),kind,card);
       if(unit){if(kind==='puppet')unit.shibuyaPuppet=true;api.enter(bs,unit);api.indices(bs);}return unit;
     }
     function spawnDagon(bs,u){
@@ -95,7 +97,7 @@
       if(!alive(u)||result?.skipped||result?.outOfTurn||options.isCounter)return;
       if(has(u,'true-mahito')){
         const c=state(u,'true-mahito');
-        c.doubleStreak=c.pendingDouble&&result.hit?(c.doubleStreak||0)+(api.watch?.gain(u,1)??1):0;c.pendingDouble=false;
+        c.doubleStreak=c.pendingDouble&&result.hit?(c.doubleStreak||0)+(api.watch?.resource(u,1)??1):0;c.pendingDouble=false;
         if(c.doubleStreak>=2&&!c.trueForm){c.trueForm=true;api.watch?.change(u,'base','true');api.atkBonus(u,1);api.shield(u,u.maxHp);}
         if(c.trueForm&&!options.isFollowUp&&!c.chaining){
           c.chaining=true;
@@ -106,9 +108,9 @@
         }
       }
       if(has(u,'dagon')){const c=state(u,'dagon');if(c.attacks%3===0&&c.spawnedAt!==c.attacks){c.spawnedAt=c.attacks;spawnDagon(bs,u);}}
-      if(has(u,'hanami')){const c=state(u,'hanami');if(c.attacks%3===0&&result.hit&&alive(target)&&random()<.28&&api.allowed(target,u))runtime(target).shibuyaHypnosis={turns:1,applied:bs.turnCount,source:u};}
+      if(has(u,'hanami')){const c=state(u,'hanami');if(c.attacks%3===0&&result.hit&&alive(target)&&random()<potentialRate(u,.28)&&api.allowed(target,u))runtime(target).shibuyaHypnosis={turns:1,applied:bs.turnCount,source:u};}
       if(has(u,'shibuya-shark')&&state(u,'shibuya-shark').attacks%2===0&&result.hit&&alive(target)&&api.allowed(target,u))api.dot(target,'bleed',1,atk(u)*.25,u);
-      if(has(u,'todo')&&!options.isFollowUp&&api.canFollow(u)&&random()<.53){const ally=pick(allies(bs,u,false)),enemy=alive(target)?target:enemies(bs,u)[0];if(ally&&enemy&&!api.stunned(ally))api.hit(bs,ally,enemy,atk(ally)*.53,{isFollowUp:true,followOwner:u,shibuyaSkill:true});}
+      if(has(u,'todo')&&!options.isFollowUp&&api.canFollow(u)&&random()<potentialRate(u,.53)){const ally=pick(allies(bs,u,false)),enemy=alive(target)?target:enemies(bs,u)[0];if(ally&&enemy&&!api.stunned(ally))api.hit(bs,ally,enemy,atk(ally)*.53,{isFollowUp:true,followOwner:u,shibuyaSkill:true});}
       if(u.shibuyaPuppet){runtime(u).stunTurns=0;runtime(u).freezeTurns=0;}
     }
     function kill(bs,u,victim){
@@ -140,7 +142,7 @@
       }
       api.indices(bs);
     }
-    function hypnosisTarget(bs,u,fallback){const h=runtime(u).shibuyaHypnosis;return h?.turns>0&&random()<.82?pick(allies(bs,u,false))||fallback:fallback;}
+    function hypnosisTarget(bs,u,fallback){const h=runtime(u).shibuyaHypnosis;return h?.turns>0&&random()<potentialRate(h?.source,.82)?pick(allies(bs,u,false))||fallback:fallback;}
     function endTurn(bs,actor){if(!actor)return;const h=runtime(actor).shibuyaHypnosis;if(h&&h.applied!==bs.turnCount&&--h.turns<=0)delete runtime(actor).shibuyaHypnosis;}
     const reduction=u=>has(u,'haruta')&&state(u,'haruta').guarded?.10:0;
     const crit=u=>has(u,'choso')&&state(u,'choso').edge?{chance:.15,multiplier:.25}:{chance:0,multiplier:0};

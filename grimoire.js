@@ -1,6 +1,7 @@
 /* Lucius-update skills. Runtime-only state; no rewards, saves or quest writes. */
 (function (host) {
   'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
   host.createGrimoireSkills = function (api) {
     const { runtime, id, alive, all, allies, enemies, atk, hit, shield, status, refresh, log, random } = api;
     const state = unit => runtime(unit).grimoire ||= { copies: [], initialized: false, streak: 0, followChance: .05 };
@@ -43,7 +44,7 @@
       if (!attacker || !alive(attacker) || !(amount > 0) || meta.grimoireReflection || meta.noGrimoireReflect) return false;
       for (const unit of reflectors(bs, target)) {
         const c = api.skillState(unit, 'julius');
-        if (random() >= .30) { c.streak = 0; continue; }
+        if (random() >= potentialRate(unit,.30)) { c.streak = 0; continue; }
         c.streak++;
         api.reflectHit(bs, unit, attacker, amount, { ...meta, grimoireReflection: true, dodgeChecked: true });
         if (c.streak >= 2 && alive(unit)) {

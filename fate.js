@@ -1,6 +1,7 @@
 /* Fate combat hooks. Runtime-only: no storage, rewards or quest side effects. */
 (function(host){
   'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createFateSkills?.__fateWrapped)return;
   host.createFateSkills=function(api){
     const IDS=Object.freeze(['shirou','kiritsu','mash','gilgamesh','cu-chalinn','saber-knight','iskandar','medea','merlin','tower-champion-heavenly-200']);
@@ -15,14 +16,15 @@
       const r=runtime(unit);r.fateOriginal ||= {hp:unit.maxHp,atk:unit.atk};
       if(has(unit,'iskandar'))state(unit,'iskandar').entered=true;
     }
-    function atkAura(bs,unit){return bs&&owners(bs,unit,'iskandar').some(owner=>state(owner,'iskandar').entered)?1.10:1;}
-    function damageAura(bs,unit){return bs&&host.CategorySystem.has(unit,'Hero')&&owners(bs,unit,'gilgamesh').length?1.25:1;}
+    function atkAura(bs,unit){const owner=bs&&owners(bs,unit,'iskandar').find(u=>state(u,'iskandar').entered);return owner?(host.StatPotential?.relative(owner,1.10)??1.10):1;}
+    function damageAura(bs,unit){const owner=bs&&host.CategorySystem.has(unit,'Hero')&&owners(bs,unit,'gilgamesh')[0];return owner?(host.StatPotential?.relative(owner,1.25)??1.25):1;}
     function crit(bs,unit){
       if(!bs)return {chance:0,multiplier:0};
-      let chance=owners(bs,unit,'mash').some(owner=>support(bs,owner))?.10:0,multiplier=0;
-      if(owners(bs,unit,'iskandar').some(owner=>state(owner,'iskandar').entered))chance+=.10;
-      if(has(unit,'iskandar')&&allies(bs,unit,false).length===0){chance+=.05;multiplier+=.25;}
-      if(boon(bs,unit)==='sword'){chance+=.05;multiplier+=.50;}
+      const mash=owners(bs,unit,'mash').find(owner=>support(bs,owner)),iskandar=owners(bs,unit,'iskandar').find(owner=>state(owner,'iskandar').entered);
+      let chance=mash?potentialRate(mash,.10):0,multiplier=0;
+      if(iskandar)chance+=potentialRate(iskandar,.10);
+      if(has(unit,'iskandar')&&allies(bs,unit,false).length===0){chance+=potentialRate(unit,.05);multiplier+=potentialRate(unit,.25);}
+      if(boon(bs,unit)==='sword'){chance+=potentialRate(unit,.05);multiplier+=potentialRate(unit,.50);}
       return {chance,multiplier};
     }
     function suppress(bs,target,turns=1){
@@ -37,25 +39,25 @@
       if(options.isCounter)return;
       for(const key of IDS)if(has(unit,key)){
         const c=state(unit,key);c.attacks++;
-        if(key==='saber-knight')c.excalibur+=api.watch?.gain(unit,1)??1;
+        if(key==='saber-knight')c.excalibur+=api.watch?.resource(unit,1)??1;
         if(key==='cu-chalinn'&&c.revived)c.postRevive++;
       }
     }
     function startTurn(bs,actor,side){
       for(const owner of all(bs)){
         if(!alive(owner)||owner===actor||(bs.playerTeam.includes(owner)?'player':'enemy')!==side)continue;
-        if(has(owner,'mash')){const ally=pick(allies(bs,owner,false));if(ally)api.shield(ally,owner.hp*.25,(bs.turnCount||0)+1);}
+        if(has(owner,'mash')){const ally=pick(allies(bs,owner,false));if(ally)api.shield(ally,owner.hp*.25,(bs.turnCount||0)+1,null,owner);}
         if(has(owner,'gilgamesh'))for(const ally of allies(bs,owner))runtime(ally).fateBoon={owner,turn:bs.turnCount,kind:pick(['sword','lance','dagger'])};
         if(has(owner,'merlin')){
           const c=state(owner,'merlin');c.supportTurns++;
-          if(c.supportTurns%3===0){const ally=pick(allies(bs,owner,false));if(ally)api.shield(ally,owner.hp*.50);}
+          if(c.supportTurns%3===0){const ally=pick(allies(bs,owner,false));if(ally)api.shield(ally,owner.hp*.50,null,null,owner);}
         }
       }
     }
     function fatal(bs,unit){
       for(const key of ['shirou','cu-chalinn'])if(has(unit,key)){
         const c=state(unit,key);if(c.revived)continue;c.revived=true;c.postRevive=0;
-        unit.hp=Math.max(1,Math.round(unit.maxHp*(key==='shirou'?.10:.50)));unit.defeated=false;
+        unit.hp=Math.max(1,Math.round(unit.maxHp*potentialRate(unit,key==='shirou'?.10:.50)));unit.defeated=false;
         if(key==='shirou')api.shield(unit,unit.maxHp,(bs.turnCount||0)+3);
         refresh(unit);return true;
       }
@@ -64,7 +66,7 @@
     const dodgeChance=unit=>has(unit,CHAN)?.36:0;
     function passiveDodge(bs,unit,source,meta){
       if(meta.fateAbsorb||!meta.passiveAttack||meta.dodgeChecked||!alive(source))return false;
-      if(has(unit,'medea')&&random()<.32)return true;
+      if(has(unit,'medea')&&random()<potentialRate(unit,.32))return true;
       return false;
     }
     function dodge(bs,unit,source){if(has(unit,CHAN)&&alive(source))stunThenSuppress(bs,source,unit,2);}
@@ -94,7 +96,7 @@
         const move=Math.floor(random()*3);
         if(move===0)for(let i=0;i<5&&alive(unit);i++){const next=alive(target)?target:enemies(bs,unit)[0];if(!next)break;merge(result,primary(bs,unit,next,.12));}
         else if(move===1)for(const enemy of [...enemies(bs,unit)].slice(0,2))merge(result,primary(bs,unit,enemy,.60));
-        else{const shot=primary(bs,unit,target,.50);merge(result,shot);if(shot.hit&&alive(target)&&random()<.50)api.status(target,'stunTurns',1,unit);}
+        else{const shot=primary(bs,unit,target,.50);merge(result,shot);if(shot.hit&&alive(target)&&random()<potentialRate(unit,.50))api.status(target,'stunTurns',1,unit);}
         return result;
       }
       if(has(unit,'gilgamesh')&&state(unit,'gilgamesh').attacks===10){
@@ -108,13 +110,13 @@
       if(!has(unit,'gilgamesh')&&!has(unit,'cu-chalinn')&&!has(unit,'medea')&&boon(bs,unit)!=='lance')return;
       const pool=[...enemies(bs,unit)];
       let pierce=has(unit,'gilgamesh')&&state(unit,'gilgamesh').attacks!==10||boon(bs,unit)==='lance';
-      if(has(unit,'cu-chalinn')&&random()<.225)pierce=true;
+      if(has(unit,'cu-chalinn')&&random()<potentialRate(unit,.225))pierce=true;
       if(pierce){const next=pool.find(enemy=>enemy!==target);if(next)primary(bs,unit,next,multiplier(unit),{specialAttack:false});}
-      if(has(unit,'cu-chalinn')&&random()<.45){const last=enemies(bs,unit).at(-1);if(last)hit(bs,unit,last,atk(unit)*.80,{fateSkill:true});}
+      if(has(unit,'cu-chalinn')&&random()<potentialRate(unit,.45)){const last=enemies(bs,unit).at(-1);if(last)hit(bs,unit,last,atk(unit)*.80,{fateSkill:true});}
       if(has(unit,'medea')){
         const c=state(unit,'medea');
-        if(c.attacks%2===0&&alive(target)&&random()<.20)stunThenSuppress(bs,target,unit,1);
-        if(random()<.10)for(const enemy of [...enemies(bs,unit)])hit(bs,unit,enemy,atk(unit)*1.50,{fateSkill:true});
+        if(c.attacks%2===0&&alive(target)&&random()<potentialRate(unit,.20))stunThenSuppress(bs,target,unit,1);
+        if(random()<potentialRate(unit,.10))for(const enemy of [...enemies(bs,unit)])hit(bs,unit,enemy,atk(unit)*1.50,{fateSkill:true});
       }
     }
     // Support actions cannot dispatch more support actions. One queue per root
@@ -135,13 +137,13 @@
         if(boon(bs,actor)==='dagger'&&api.canFollow(actor)){
           // Existing follow-up skills receive +10 percentage points through
           // followChance(); only cards without one get this independent 50% hit.
-          if(!hasFollowUp(actor)&&random()<.50){const enemy=enemies(bs,actor)[0];if(enemy)hit(bs,actor,enemy,atk(actor),{fateSupport:true});}
+          if(!hasFollowUp(actor)&&random()<potentialRate(actor,.50)){const enemy=enemies(bs,actor)[0];if(enemy)hit(bs,actor,enemy,atk(actor),{fateSupport:true});}
         }
       }finally{bs.fateSupporting=false;}
     }
     const FOLLOW_IDS=new Set(['jotaro-kujo','denji','kamen-rider-kabuto','uchiha-itachi','uchiha-sasuke','weather-shadow-monarch','yuno','kiritsu','boss-event-alucard','alexander-anderson','madara-lubu','speed-wizard','tower-champion-bizare','tower-champion-shadow-200','tower-champion-heavenly-200','merlin','iskandar']);
     const hasFollowUp=unit=>api.hasExtraFollowUp(unit)||api.passiveIds(unit).some(key=>FOLLOW_IDS.has(key));
-    const followChance=(bs,unit,chance,secondary=false,naturalCap=1)=>{if(!api.canFollow(unit))return 0;const base=chance+(boon(bs,unit)==='dagger'?.10:0)+(api.followBonus?.(bs,unit,chance)||0),extra=api.relicFollowBonus?.(unit)||0;/* A new relic bonus cannot create a guaranteed endless chain. */const cap=extra>0&&base<1?Math.max(base,.99):1;return api.relicChainChance?.(unit,Math.min(naturalCap,cap,base+extra),secondary)??Math.min(naturalCap,cap,base+extra);};
+    const followChance=(bs,unit,chance,secondary=false,naturalCap=1)=>{if(!api.canFollow(unit))return 0;const base=potentialRate(unit,chance)+(boon(bs,unit)==='dagger'?potentialRate(unit,.10):0)+(api.followBonus?.(bs,unit,chance)||0),extra=api.relicFollowBonus?.(unit)||0;/* A new relic bonus cannot create a guaranteed endless chain. */const cap=extra>0&&base<1?Math.max(base,.99):1;return api.relicChainChance?.(unit,Math.min(naturalCap,cap,base+extra),secondary)??Math.min(naturalCap,cap,base+extra);};
     function guardian(bs,target,meta={}){return !meta.fateAbsorb&&!meta.dot?allies(bs,target,false).find(owner=>has(owner,'mash')):null;}
     function redirect(bs,source,target,amount,meta){
       if(!(amount>0))return amount;const owner=guardian(bs,target,meta);if(!owner)return amount;

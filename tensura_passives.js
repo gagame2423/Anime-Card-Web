@@ -1,6 +1,7 @@
 /* Tensura: explicit battle hooks; no listeners, intervals or persisted combat state. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createTensuraSkills?.__tensura_passivesWrapped)return;
  const instances=new WeakMap();
  host.createTensuraSkills=function(api){
@@ -44,7 +45,7 @@
   }
   function attack(bs,u,target,options={}){
    if(options.isCounter)return;
-   if(has(u,RIM)){const n=1+Math.floor(random()*10);state(u,RIM).sage+=api.watch?.gain(u,n)??n;}
+   if(has(u,RIM)){const n=1+Math.floor(random()*10);state(u,RIM).sage+=api.watch?.resource(u,n)??n;}
    if(has(u,YUU)){const c=state(u,YUU);if(c.energy>=1){c.energy--;heal(u,u.maxHp*.005,'Soul Siphon',bs,u);}if(!options.isFollowUp)c.attacks++;}
    if(!options.isFollowUp)for(const id of [VEL,BEN])if(has(u,id))state(u,id).attacks++;
    if(has(u,BEN)&&state(u,BEN).attacks>=10)for(const v of enemies(bs,u))for(const e of runtime(v).burn)if(e.source===u&&e.turns>0)e.tensuraSuppression=true;
@@ -54,7 +55,7 @@
    if(has(u,VEL)&&state(u,VEL).attacks%3===0&&alive(target)&&api.allowed(target,u)){
     if(api.status(target,'stunTurns',1,u)){pending.set(target,{source:u,stage:'stun'});api.log('[PASSIVE] Storm Dragon · Stun, then passive suppression.','passive');}
    }
-   if(has(u,DIA)&&alive(target)&&random()<.10)api.status(target,'tensuraHypnosis',1,u);
+   if(has(u,DIA)&&alive(target)&&random()<potentialRate(u,.10))api.status(target,'tensuraHypnosis',1,u);
    if(has(u,BEN)&&state(u,BEN).attacks%2===0&&api.canFollow(u)){
     for(let n=1;n<=24&&alive(u)&&api.canFollow(u);n++){
      if(random()>=api.followChance(bs,u,.44,n>1,.99))break;
@@ -92,7 +93,7 @@
   function onKill(bs,u,victim){
    if(!u||!victim)return;
    let seen=killed.get(u);if(!seen){seen=new WeakSet();killed.set(u,seen);}if(seen.has(victim))return;seen.add(victim);
-   if(has(u,YUU))state(u,YUU).energy+=api.watch?.gain(u,100)??100;
+   if(has(u,YUU))state(u,YUU).energy+=api.watch?.resource(u,100)??100;
    for(const owner of all(bs)){const c=api.passiveRuntimeFor(owner,RIM).tensura;if(c?.shiftTarget===victim){c.shiftTarget=null;const previous=owner.card.element;owner.card={...owner.card,element:'Dark'};api.watch?.change(owner,previous,'Dark');}}
    const d=duel(bs);if(d&&participant(d,victim)&&!alive(victim))bs.tensuraDuel=null;
   }

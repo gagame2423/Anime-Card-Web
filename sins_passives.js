@@ -1,6 +1,7 @@
 /* Seven Sins: battle-local state, bounded summons and shared combat adapters. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createSinsSkills?.__sins_passivesWrapped)return;
  const instances=new WeakMap();
  host.createSinsSkills=function(api){
@@ -63,7 +64,7 @@
    }
    if(actor&&has(actor,ESC)&&api.ownTurn(bs,actor)){
     const c=state(actor,ESC);
-    if(!c.mode){c.sun=Math.min(12,c.sun+(api.watch?.gain(actor,1)??1));if(c.sun===12)enterOne(actor);}
+    if(!c.mode){c.sun=Math.min(12,c.sun+(api.watch?.resource(actor,1)??1));if(c.sun===12)enterOne(actor);}
    }
   }
   function endTurn(bs,actor){
@@ -103,16 +104,16 @@
   function damageBonus(bs,u,enemy,amount,meta){
    if(!u||meta.dot||meta.sinsCounter||meta.sinsSplash||meta.sinsRedirect||meta.ballerRedirect||meta.championRedirect||meta.grimoireReflection||meta.entenReflect||meta.akatsukiReflect)return amount;
    prepare(bs,u,enemy,meta);
-   if(has(u,DIANE)&&u.card?.element==='Nature'&&enemy.card?.element==='Electric')amount*=4/3;
-   if(has(u,KING)){const t=state(u,KING).targets.get(enemy);if(t?.fresh&&!t.used){t.used=true;amount+=enemy.maxHp*.10;}}
-   if(has(u,ESC)){const action=prepared.get(u)?.get(enemy);if(action)amount*=action.factor;if(one(u)&&runtime(enemy).shield>0)api.breakShield(bs,u,enemy);}
+   if(has(u,DIANE)&&u.card?.element==='Nature'&&enemy.card?.element==='Electric')amount*=host.StatPotential?.relative(u,4/3)??4/3;
+   if(has(u,KING)){const t=state(u,KING).targets.get(enemy);if(t?.fresh&&!t.used){t.used=true;amount+=enemy.maxHp*potentialRate(u,.10);}}
+   if(has(u,ESC)){const action=prepared.get(u)?.get(enemy);if(action)amount*=host.StatPotential?.relative(u,action.factor)??action.factor;if(one(u)&&runtime(enemy).shield>0)api.breakShield(bs,u,enemy);}
    return amount;
   }
   function after(bs,u,target,out,options={}){
    if(!u||!target||!out?.hit||out.dodged||out.reflected||out.skipped||!alive(u))return;
    if(!has(u,GOW)&&!has(u,ESC))return;
    const records=actionRecord(finishedActions,u,target),token=api.attackToken(bs,u,options);if(records.get(target)===token)return;records.set(target,token);
-   if(has(u,GOW)&&alive(target)&&random()<.20&&api.allowed(target,u)){const r=runtime(target);if(api.status(target,'sinsHypnosisTurns',2,u)){r.sinsHypnosisApplied=bs.turnCount;r.sinsHypnosisOwner=u;state(u,GOW).lust=Math.min(Number.MAX_SAFE_INTEGER,state(u,GOW).lust+(api.watch?.gain(u,1)??1));refresh(u);}}
+   if(has(u,GOW)&&alive(target)&&random()<potentialRate(u,.20)&&api.allowed(target,u)){const r=runtime(target);if(api.status(target,'sinsHypnosisTurns',2,u)){r.sinsHypnosisOwner=u;r.sinsHypnosisApplied=bs.turnCount;r.sinsHypnosisOwner=u;state(u,GOW).lust=Math.min(Number.MAX_SAFE_INTEGER,state(u,GOW).lust+(api.watch?.resource(u,1)??1));refresh(u);}}
    if(has(u,ESC)&&!options.sinsOne&&options.sinsShieldBefore>0&&runtime(target).shield>0&&!options.sinsSplash){
     api.dot(target,'burn',2,api.atk(u)*.50,u);
     const damage=Math.max(0,out.damage||0)+Math.max(0,options.sinsShieldBefore-runtime(target).shield),line=enemies(bs,u),index=line.indexOf(target);
@@ -126,19 +127,19 @@
   function reduction(u){return (has(u,GOW)&&state(u,GOW).lust>0?.50:0)+stolenBonus(u,'damageReductionPct');}
   function consumeHit(u,meta){if(has(u,GOW)&&!meta.dot&&!meta.sinsRedirect&&state(u,GOW).lust>0)state(u,GOW).lust=Math.max(0,state(u,GOW).lust-1);}
   function counter(bs,source,u,amount,meta){
-   if(!source||!has(u,MELI)||meta.dot||meta.sinsCounter||meta.sinsRedirect||meta.ballerRedirect||meta.championRedirect||meta.grimoireReflection||meta.akatsukiReflect||meta.entenReflect||!api.category(source,'Magician')||random()>=.50)return false;
+   if(!source||!has(u,MELI)||meta.dot||meta.sinsCounter||meta.sinsRedirect||meta.ballerRedirect||meta.championRedirect||meta.grimoireReflection||meta.akatsukiReflect||meta.entenReflect||!api.category(source,'Magician')||random()>=potentialRate(u,.50))return false;
    api.take(bs,u,source,amount*1.5,{passiveAttack:true,sinsCounter:true,elementApplied:Boolean(meta.elementApplied),dodgeChecked:true});return true;
   }
   function protect(bs,u,source,amount,meta={}){
    if(!(amount>=u.hp&&amount>0)||meta.sinsRedirect||meta.sinsExecute)return false;
    const king=allies(bs,u,false).find(k=>has(k,KING)&&state(k,KING).rescues<3);if(!king)return false;
-   state(king,KING).rescues++;api.take(bs,source,king,amount*.25,{passiveAttack:true,sinsRedirect:true,elementApplied:true,dodgeChecked:true});refresh(king);return true;
+   state(king,KING).rescues++;api.take(bs,source,king,amount*potentialRate(king,.25),{passiveAttack:true,sinsRedirect:true,elementApplied:true,dodgeChecked:true});refresh(king);return true;
   }
-  function fatal(bs,u){if(!one(u)||u.championPermanentDeath)return false;exitOne(u);u.hp=Math.max(1,Math.round(u.maxHp*.50));u.defeated=false;api.revived(bs,u);refresh(u);return true;}
-  function dotFactor(bs){return active(bs,BAN).length?1.25:1;}
+  function fatal(bs,u){if(!one(u)||u.championPermanentDeath)return false;exitOne(u);u.hp=Math.max(1,Math.round(u.maxHp*potentialRate(u,.50)));u.defeated=false;api.revived(bs,u);refresh(u);return true;}
+  function dotFactor(bs){const owner=active(bs,BAN)[0];return owner?(host.StatPotential?.relative(owner,1.25)??1.25):1;}
   function blackExecute(bs,source){return source&&team(bs,source).some(u=>has(u,MELI));}
   function immune(u,key){return one(u)&&['stunTurns','freezeTurns','weakenAttackTurns','weakenAttackPct'].includes(key);}
-  function hypnosisTarget(bs,u,fallback){return runtime(u).sinsHypnosisTurns>0&&random()<.80?allies(bs,u,false)[Math.floor(random()*allies(bs,u,false).length)]||fallback:fallback;}
+  function hypnosisTarget(bs,u,fallback){return runtime(u).sinsHypnosisTurns>0&&random()<potentialRate(runtime(u).sinsHypnosisOwner,.80)?allies(bs,u,false)[Math.floor(random()*allies(bs,u,false).length)]||fallback:fallback;}
   function badges(bs,u){const out=[];if(has(u,ESC)){const c=state(u,ESC);out.push({icon:'☀',label:c.mode?'THE ONE '+c.mode+'t':'SUNSHINE '+c.sun+'/12',tone:'form'});}if(has(u,GOW))out.push({icon:'♥',label:'LUST '+state(u,GOW).lust,tone:'buff'});if(has(u,KING))out.push({icon:'◆',label:'DISASTER '+state(u,KING).rescues+'/3',tone:'passive'});if(has(u,BAN)&&state(u,BAN).stolen.length)out.push({icon:'↙',label:'SNATCH '+state(u,BAN).stolen.length,tone:'buff'});return out;}
   const skills={IDS,state,present,one,allowStat,observe,shieldAmount,writeShield,entry,created,startTurn,endTurn,prepare,target,damageBonus,after,crit,dodge,reduction,stolenBonus,consumeHit,counter,protect,fatal,dotFactor,blackExecute,immune,hypnosisTarget,badges,blocksExternal:u=>has(u,ESC)};instances.set(api,skills);return skills;
  };

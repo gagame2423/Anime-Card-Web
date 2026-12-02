@@ -235,6 +235,16 @@
     'Sounds across the game': 'Hear summoning, combat, crew deployment, Relic crafting, island raids, Golden Bounty alerts and battle results. One Sound Effects toggle and volume control apply across game modes.'
   }, { jumps:'sailing arena ball', art:'unit:raid-secret-mihawk' });
 
+  release(36, 'God Valley', 'Raise the sails for five lost legends, an evolution for Whitebeard, and the first Artifact.', {
+    'Seven Secret Cards': 'The Lich appears in Reaper weather. Rock Xebec, GolD Roger, Charlotte Linlin, Shiki, and Figarland Garling come from Sailing Sea Treasure Chests. Evolve Lv.100 Whitebeard with Bisento to recruit Prime WhiteBeard.',
+    'Treasure Awakened': 'Every chest reveals five independent rewards, including exclusive cards, Bisento, a rolled Artifact, Instant Packs, and Stat Cubes. Check the in-game table for the odds of each slot.',
+    'Artifact Equipment': 'Genkotsu Meteor binds only to Prime Garp. Each one rolls its own ATK, Crit Chance, and Galaxy Impact cadence and earns a neon D, C, B, or A grade. Equip an Artifact beside your Relic.',
+    'Instant Packs': 'Tear open a pack for 5, 10, or 25 standard rolls using current Luck, active Weather, and normal Mutations. Skip straight to the sorted reveal whenever you like.',
+    'Index & Storage': 'Compare Passive Power values in the full passive view. Relics and Artifacts have a shared gear picker with a grid, exact effect previews, and quick equip.'
+  }, {units:'the-lich rock-xebec gold-roger prime-whitebeard charlotte-linlin shiki figarland-garling',
+      items:'treasure_chest bisento genkotsu_meteor instant_pack_5 instant_pack_10 instant_pack_25 stat_cube perfect_stat_cube',
+      jumps:'sailing inventory index',art:'item:instant_pack_25'});
+
   const jumps = {
     summon:['Summon','Return to the roll altar','unit:starter-common'],
     ball:['Ball vs Ball','Enter the physics arena','unit:sonic'],
@@ -269,6 +279,10 @@
   };
 
   const specialItems = {
+    genkotsu_meteor:{name:'Genkotsu Meteor',image:'assets/artifact/genkotsumeteor.png',icon:'☄',
+      description:'Exclusive to Prime Garp. Inspect a rolled Artifact in Storage for its exact entry ATK, Crit Chance, and Galaxy Impact cadence.',
+      source:'Sailing Sea Treasure Chest drop.'},
+    treasure_chest:{description:'Open in Storage for five independent rewards. See the chest’s loot table for exact per-slot odds.',source:'Earned from Sailing Sea placements.'},
     hextech:{name:'Hextech Chest',image:'assets/items/hextech.png',tier:'secret',icon:'◆',description:'Open for a 99% chance at a skin or a 1% chance at a card from the exclusive pool. Duplicate skins return 150 Gems.',source:'Buy for 500 Gems in the Hextech Vault.'},
     gems:{description:'Account currency used to open Hextech Chests. Separate from the Gold spent during Auto Chess matches.',source:'Earn Gems from Auto Chess placements and Ball vs Ball victories.'},
     football_token:{name:'Football Token',tier:'rare',icon:'⚽',description:'Spend tokens on permanent Penalty Kick upgrades.',source:'Earn tokens by playing Penalty Kick.'},
@@ -331,6 +345,10 @@
     const weather=[...new Set((card.requiredWeathers?.length?card.requiredWeathers:card.requiredWeather?[card.requiredWeather]:[]).map(splitWeather))];
     const odds=card.chance>0?'1 in '+number(card.chance):'';
     const roll=card.towerType==='normal'?'Clear-weather roll':weather.length?'Weather Roll: '+weather.join(' / '):'Standard Rollable';
+    if(card.treasureOnly){
+      const slot=host.GodValleyRewards.TABLE.find(r=>r.kind==='card'&&r.id===card.id);
+      return 'Sailing Sea Treasure Chest exclusive'+(slot?' · '+host.GodValleyRewards.percent(slot)+'% per slot':'')+'. Uses normal Mutations.';
+    }
     if(card.hextechExclusive)return 'Hextech Chest Exclusive (1% chance for one of nine cards). Once unlocked: '+roll+' ('+odds+').';
     if(card.portalOnly){
       const type=Object.values(host.PortalRules.TYPES).find(entry=>entry.card===card.id);

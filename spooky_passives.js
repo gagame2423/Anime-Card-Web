@@ -1,6 +1,7 @@
 /* Halloween skills and Hindred. Runtime-only; safe in isolated Sandbox engines. */
 (function(host){
   'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
   if(host.createSpookySkills?.__spooky_passivesWrapped)return;
  const instances=new WeakMap();
  host.createSpookySkills=function(api){
@@ -34,15 +35,15 @@
     const attacked=new WeakMap();
     function attackTarget(bs,source,target){
       if(!bs||!target||!source)return;let seen=attacked.get(bs);if(!seen){seen=new WeakSet();attacked.set(bs,seen);}const first=!seen.has(target)&&!target.hasBeenAttacked;seen.add(target);target.hasBeenAttacked=true;
-      if(first&&api.enemyTeam(bs,source).includes(target)&&alive(source)&&has(source,'pennywise')&&alive(target)&&api.allowed(target,source)&&random()<.27){runtime(target).deadlightsHypnosis={turns:3,applied:bs.turnCount||0,source};log('[HYPNOSIS] The Deadlights: '+target.card.name+' is hypnotized for 3 turns.','debuff',source,bs);}
+      if(first&&api.enemyTeam(bs,source).includes(target)&&alive(source)&&has(source,'pennywise')&&alive(target)&&api.allowed(target,source)&&random()<potentialRate(source,.27)){runtime(target).deadlightsHypnosis={turns:3,applied:bs.turnCount||0,source};log('[HYPNOSIS] The Deadlights: '+target.card.name+' is hypnotized for 3 turns.','debuff',source,bs);}
     }
-    function hypnosisTarget(bs,u,fallback){const h=runtime(u).deadlightsHypnosis;return h?.turns>0&&random()<.80?pick(allies(bs,u,false))||fallback:fallback;}
-    function misses(bs,u,options={}){return Boolean(bs&&u)&& !options.fearChecked&&runtime(u).deadlightsFearTurn===bs?.turnCount&&random()<.15;}
+    function hypnosisTarget(bs,u,fallback){const h=runtime(u).deadlightsHypnosis;return h?.turns>0&&random()<potentialRate(h?.source,.80)?pick(allies(bs,u,false))||fallback:fallback;}
+    function misses(bs,u,options={}){return Boolean(bs&&u)&& !options.fearChecked&&runtime(u).deadlightsFearTurn===bs?.turnCount&&random()<potentialRate(runtime(u).deadlightsFearSource,.15);}
     function revive(bs,u){
       if(!has(u,'pennywise')||u.championPermanentDeath||['saber-knight','tower-champion-shadow-200'].some(key=>u.card?.id===key||has(u,key))||runtime(u).bleed?.some(effect=>effect.turns>0))return false;const c=state(u,'pennywise');if(!(c.domain>0)||(c.revives||0)>=5)return false;
       const hpBefore=Math.max(1,u.hp>0?u.hp:Number(u.hpBeforeDeath)||u.maxHp),line=team(bs,u),key=line===bs.playerTeam?'playerIndex':'enemyIndex';
       const current=line[bs[key]],next=line.find(v=>v!==u&&alive(v));c.domain=Math.floor(c.domain/2);c.revives=(c.revives||0)+1;c.openedTurn=bs.turnCount||0;
-      u.hp=Math.max(1,Math.floor(hpBefore*.5));u.defeated=false;api.setAtkBonus(u,'deadlights-revival',Math.pow(.8,c.revives)-1);
+      u.hp=Math.max(1,Math.floor(hpBefore*potentialRate(u,.5)));u.defeated=false;api.setAtkBonus(u,'deadlights-revival',Math.pow(.8,c.revives)-1);
       const at=line.indexOf(u);if(at>=0)line.splice(at,1);line.push(u);bs[key]=Math.max(0,line.indexOf(current===u?next||u:current));api.indices(bs);refresh(u);log('[PASSIVE] The Deadlights • revival '+c.revives+'/5 · Domain '+c.domain+' turns.','passive');return true;
     }
     function resizeMyers(unit,c){
@@ -50,7 +51,7 @@
     }
     function startTurn(bs,actor,side){
       if(api.ownTurn(bs,actor)&&has(actor,'the-clown')&&state(actor,'the-clown').pendingMode){state(actor,'the-clown').pendingMode=false;mode(actor);}
-      for(const owner of all(bs))if(alive(owner)&&has(owner,'pennywise')&&state(owner,'pennywise').domain>0)for(const enemy of enemies(bs,owner)){runtime(enemy).deadlightsFearTurn=bs.turnCount;if(runtime(enemy).deadlightsFearTurn===bs.turnCount)api.onStatus?.(bs,enemy,owner);}
+      for(const owner of all(bs))if(alive(owner)&&has(owner,'pennywise')&&state(owner,'pennywise').domain>0)for(const enemy of enemies(bs,owner)){runtime(enemy).deadlightsFearTurn=bs.turnCount;runtime(enemy).deadlightsFearSource=owner;if(runtime(enemy).deadlightsFearTurn===bs.turnCount)api.onStatus?.(bs,enemy,owner);}
 
       for(const owner of all(bs))if(alive(owner)&&has(owner,'myers')&&owner!==actor&&(bs.playerTeam.includes(owner)?'player':'enemy')===side){const c=state(owner,'myers');c.stalkAtk=Math.min(LIMIT,c.stalkAtk+(api.watch?.gain(owner,.06)??.06));c.stalkHp=Math.min(LIMIT,c.stalkHp+(api.watch?.gain(owner,.03)??.03));resizeMyers(owner,c);}
     }
@@ -111,13 +112,13 @@
     }
     function after(bs,unit,target,result,options={}){
       if(!alive(unit)||result?.skipped||result?.outOfTurn||options.isCounter)return;
-      if(has(unit,'jason-13th')&&random()<.66)heal(unit,unit.maxHp*.06,'Ki ki ma ma',bs,unit);
+      if(has(unit,'jason-13th')&&random()<potentialRate(unit,.66))heal(unit,unit.maxHp*.06,'Ki ki ma ma',bs,unit);
       if(!result?.hit||!alive(target))return;
-      if(has(unit,'the-clown')&&state(unit,'the-clown').mode==='hindred'&&random()<.33)hinder(bs,target,unit,3);
+      if(has(unit,'the-clown')&&state(unit,'the-clown').mode==='hindred'&&random()<potentialRate(unit,.33))hinder(bs,target,unit,3);
       if(has(unit,'the-oni')){const c=state(unit,'the-oni');if(c.first&&c.attacks%3===0&&api.allowed(target,unit))dot(target,'bleed',1+Math.floor(random()*3),atk(unit)*.33,unit);}
       if(has(unit,'freddy-krueger')){
-        const c=state(unit,'freddy-krueger');if(c.tryStun&&random()<.06&&api.allowed(target,unit))status(target,'stunTurns',3,unit);
-        if(random()<.66&&hinder(bs,target,unit,1))c.nextStun=true;
+        const c=state(unit,'freddy-krueger');if(c.tryStun&&random()<potentialRate(unit,.06)&&api.allowed(target,unit))status(target,'stunTurns',3,unit);
+        if(random()<potentialRate(unit,.66)&&hinder(bs,target,unit,1))c.nextStun=true;
       }
     }
     const chains=new WeakMap();
@@ -135,7 +136,7 @@
           target=alive(target)?target:enemies(bs,unit)[0];count++;
           const shot=api.attack(bs,unit,target,{isFollowUp:true,passiveAttack:true,damageMultiplier:key==='the-legion'?.44:.66,chainDepth:0,spookyChainToken:token,grimoireDriver:options.grimoireDriver});
           if(shot.skipped||shot.outOfTurn)break;
-          if(key==='the-legion'&&shot.hit&&alive(target)&&random()<.44&&api.allowed(target,unit))dot(target,'bleed',count,atk(unit)*.44,unit);
+          if(key==='the-legion'&&shot.hit&&alive(target)&&random()<potentialRate(unit,.44)&&api.allowed(target,unit))dot(target,'bleed',count,atk(unit)*.44,unit);
           if(key==='the-legion'&&!burst&&count===threshold){burst=true;for(const enemy of [...enemies(bs,unit)])hit(bs,unit,enemy,atk(unit)*4,{spookyBurst:true,isFollowUp:true});}
         }
         return first;
@@ -151,7 +152,7 @@
     function defeated(bs,victim){for(const unit of all(bs))if(alive(unit)&&has(unit,'the-clown')&&api.enemyTeam(bs,unit).includes(victim)){if(api.ownTurn(bs,unit))mode(unit);else state(unit,'the-clown').pendingMode=true;}}
     function onHit(bs,source,target,damage,meta){
       const chance=eventBonus(bs,source,'bleed');if(!(damage>0)||!chance||!alive(source)||!alive(target)||meta.dot||!api.allowed(target,source))return;
-      if(random()<chance)dot(target,'bleed',1+Math.floor(random()*3),atk(source)*.33,source);
+      if(random()<potentialRate(source,chance))dot(target,'bleed',1+Math.floor(random()*3),atk(source)*.33,source);
     }
     function endTurn(bs,actor){
       const r=runtime(actor);const hypnosis=r.deadlightsHypnosis;if(hypnosis&&hypnosis.applied!==bs.turnCount&&--hypnosis.turns<=0)delete r.deadlightsHypnosis;

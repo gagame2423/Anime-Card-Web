@@ -1,6 +1,7 @@
 /* Content skills share the existing isolated runtime. No global listeners, timers or Proxy wrappers. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createContentSkills?.version===2)return;
  const FINN='finn-the-human',JAKE='jake-the-dog',REGULAR='mordecai-rigby',GUMBALL='gumball';
  const SWORDS=Object.freeze(['Golden Sword','Grass Sword','Demon Blood Sword']);
@@ -10,14 +11,14 @@
   const {has,alive,runtime,all,enemies,team,random,atk}=api,seenKills=new WeakMap(),lastHeroes=new WeakMap(),following=new WeakSet();
   const hookOptions=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:{};
   const state=(u,id)=>((api.passiveRuntimeFor(u,id).contentSkills ||= {})[id] ||= {entered:false,attacks:0,voidTurns:0,failedDodges:0,shieldUsed:false,shieldTurns:0,copy:null,copyTurns:0});
-  const gain=(u,n)=>api.watch?.gain(u,n)??n;
+  const gain=(u,n)=>api.watch?.resource(u,n)??api.watch?.gain(u,n)??n;
   const scope=(u,id,fn)=>api.scope(u,id,fn),pick=rows=>rows.length?rows[Math.floor(random()*rows.length)]:null;
   const skillHit=(bs,u,v,n,meta={})=>api.hit(bs,u,v,n,{passiveAttack:true,specialAttack:true,contentSkill:true,...meta});
   function contract(bs,u){
    if(!alive(u)||u.contentSacrificed)return;u.contentSacrificed=true;u.championPermanentDeath=true;
    const ally=pick(team(bs,u).filter(v=>v!==u&&alive(v)&&!has(v,'pochita')&&api.allowed(bs,u,v)));
    api.sacrifice(bs,u);
-   if(ally){api.percent(ally,'atk','content:saw-contract',.20);runtime(ally).sawContractMiss=true;api.log('[PASSIVE] Saw Contract empowered '+ally.card.name+'; attacks have a 20% miss chance.');}
+   if(ally){api.percent(ally,'atk','content:saw-contract',.20,u);runtime(ally).sawContractMiss=potentialRate(u,.20);api.log('[PASSIVE] Saw Contract empowered '+ally.card.name+'; attacks have a 20% miss chance.');}
   }
   function changeRegularMode(u){
    const c=state(u,REGULAR),previous=c.mode;c.mode=random()<.50?'Mordecai':'Rigby';
@@ -36,7 +37,7 @@
    options=hookOptions(options);
    if(!has(u,REGULAR)||options.isFollowUp||options.isCounter)return false;
    regularSerious(u);
-   if(state(u,REGULAR).mode!=='Rigby'||random()>=.30)return false;
+   if(state(u,REGULAR).mode!=='Rigby'||random()>=potentialRate(u,.30))return false;
    api.heal(bs,u,u,u.maxHp*.20,'Regular Show');
    api.log('[PASSIVE] Rigby rested instead of attacking.');
    return true;
@@ -45,10 +46,10 @@
    const c=state(u,REGULAR),rigby=options.regularAssist||c.mode==='Rigby';
    const hit=api.primary(bs,u,v,atk(u)*(rigby?.80:1),{...options,specialAttack:false});
    const target=hit.target||v;
-   if(rigby&&hit.hit&&alive(target)&&random()<.50)api.status(target,'stunTurns',1,u);
+   if(rigby&&hit.hit&&alive(target)&&random()<potentialRate(u,.50))api.status(target,'stunTurns',1,u);
    if(!rigby&&!c.serious&&!options.isFollowUp&&alive(u)&&api.canFollow(u)){
     const victim=alive(target)?target:enemies(bs,u)[0];
-    if(victim&&random()<.40)api.follow(bs,u,victim,1,{regularAssist:true});
+    if(victim&&random()<potentialRate(u,.40))api.follow(bs,u,victim,1,{regularAssist:true});
    }
    return {...hit,attacker:u,target};
   }
@@ -79,9 +80,9 @@
    const jake=line.find(u=>u!==target&&alive(u)&&has(u,JAKE)&&api.allowed(bs,source,u)&&api.allowed(bs,u,target));
    if(!jake)return null;
    const finn=line.some(u=>alive(u)&&u.card?.id===FINN&&api.frontline(u,bs));
-   if(random()>=(finn?.80:.40))return null;
+   if(random()>=potentialRate(jake,(finn?.80:.40)))return null;
    api.intercept(jake,target);
-   return {target:jake,scale:finn?.20:.50};
+   return {target:jake,scale:host.StatPotential?.relative(jake,finn?.20:.50)??(finn?.20:.50)};
   }
   function swordKill(bs,u,stance){
    if(!alive(u)||!has(u,FINN))return;
@@ -141,7 +142,7 @@
     if(following.has(u)||!api.canFollow(u))return;
     const buddy=team(bs,u).find(v=>v.card?.id===JAKE&&alive(v)&&api.canAct(v)&&api.allowed(bs,u,v));
     const victim=alive(target)?target:enemies(bs,u)[0];
-    if(!buddy||!victim||random()>=.50)return;
+    if(!buddy||!victim||random()>=potentialRate(u,.50))return;
     following.add(u);
     try{
      const follow=api.follow(bs,buddy,victim,1,{adventureAssist:true,followOwner:u,linkedAttack:true});
@@ -161,7 +162,7 @@
    options=hex.prepare(bs,u,target,hookOptions(options));
    if(has(u,FINN)){const c=state(u,FINN);if(c.critReady){c.critReady=false;options={...options,adventureCrit:.20};}}
    if(has(u,JAKE)&&(api.attackCount(u)+1)%3===0&&api.dispel(bs,u,target))api.log('[PASSIVE] Stretchy Magic dispelled '+target.card.name+'’s active buffs.');
-   if(!options.isFollowUp&&has(u,'tung-tung-sahur')&&random()<.30){const pierce=random()<.5;return{...options,damageMultiplier:(options.damageMultiplier||1)*(pierce?1.5:3),ignoreShield:pierce||options.ignoreShield,specialAttack:true};}return options;
+   if(!options.isFollowUp&&has(u,'tung-tung-sahur')&&random()<potentialRate(u,.30)){const pierce=random()<.5;return{...options,damageMultiplier:(options.damageMultiplier||1)*(pierce?1.5:3),ignoreShield:pierce||options.ignoreShield,specialAttack:true};}return options;
   }
   function pierce(bs,u,target,options={}){
    const victims=api.spatial(bs,u,target,'pierce',{label:'Thunderclap'},[target,...enemies(bs,u).filter(v=>v!==target)]).filter(alive),out={hit:false,damage:0,killed:false,target,attacker:u,contentPierce:true};
@@ -170,7 +171,7 @@
     out.hit ||= result.hit;out.damage+=result.damage||0;out.killed ||= result.killed;
    }return out;
   }
-  function attack(bs,u,target,options){options=hookOptions(options);const replacement=hex.attack(bs,u,target,options);if(replacement)return replacement;if(has(u,REGULAR))return scope(u,REGULAR,()=>regularAttack(bs,u,target,options));if(has(u,FINN))return scope(u,FINN,()=>finnAttack(bs,u,target,options));if(has(u,JAKE)&&random()<.30)return scope(u,JAKE,()=>jakePierce(bs,u,target,options));return api.id(u)==='zenitsu'&&(state(u,'zenitsu').attacks+1)%3===0?scope(u,'zenitsu',()=>pierce(bs,u,target,options)):null;}
+  function attack(bs,u,target,options){options=hookOptions(options);const replacement=hex.attack(bs,u,target,options);if(replacement)return replacement;if(has(u,REGULAR))return scope(u,REGULAR,()=>regularAttack(bs,u,target,options));if(has(u,FINN))return scope(u,FINN,()=>finnAttack(bs,u,target,options));if(has(u,JAKE)&&random()<potentialRate(u,.30))return scope(u,JAKE,()=>jakePierce(bs,u,target,options));return api.id(u)==='zenitsu'&&(state(u,'zenitsu').attacks+1)%3===0?scope(u,'zenitsu',()=>pierce(bs,u,target,options)):null;}
   function afterAttack(bs,u,target,out,options){
    if(!u||!out)return;
    options=hookOptions(options);
@@ -179,12 +180,12 @@
    adventureAfter(bs,u,target,options);
    for(const id of IDS)if(has(u,id))scope(u,id,()=>{
     const c=state(u,id),count=api.attackCount(u);if(c.processedCount===count)return;c.processedCount=count;c.attacks++;
-    if(id==='vanilla-ice'&&random()<.10)c.voidTurns++;
+    if(id==='vanilla-ice'&&random()<potentialRate(u,.10))c.voidTurns++;
     if(id==='hogus-eagle'&&c.attacks%5===0&&alive(target))api.status(target,'freezeTurns',2,u);
     if(id==='bakugo'&&c.attacks%3===0)for(const v of api.spatial(bs,u,target,'blast',{label:'Explosion'},enemies(bs,u)).slice(0,2))skillHit(bs,u,v,atk(u)*.10);
-    if(id==='iggy'&&random()<.10&&alive(target))api.status(target,'fearTurns',2,u);
-    if(id==='pikachu'&&c.attacks%3===0&&alive(target)&&random()<.80&&api.status(target,'stunTurns',1,u)&&random()<.20)for(const v of [...enemies(bs,u)])if(v!==target)api.status(v,'stunTurns',1,u);
-    if(id==='ender-dragon'&&c.attacks%5===0){const victims=api.spatial(bs,u,target,'blast',{label:'Magical Ball'},enemies(bs,u)),fear=random()<.10;for(const v of victims){skillHit(bs,u,v,atk(u)*.10);if(fear&&alive(v))api.status(v,'fearTurns',2,u);}}
+    if(id==='iggy'&&random()<potentialRate(u,.10)&&alive(target))api.status(target,'fearTurns',2,u);
+    if(id==='pikachu'&&c.attacks%3===0&&alive(target)&&random()<potentialRate(u,.80)&&api.status(target,'stunTurns',1,u)&&random()<potentialRate(u,.20))for(const v of [...enemies(bs,u)])if(v!==target)api.status(v,'stunTurns',1,u);
+    if(id==='ender-dragon'&&c.attacks%5===0){const victims=api.spatial(bs,u,target,'blast',{label:'Magical Ball'},enemies(bs,u)),fear=random()<potentialRate(u,.10);for(const v of victims){skillHit(bs,u,v,atk(u)*.10);if(fear&&alive(v))api.status(v,'fearTurns',2,u);}}
     if(id==='zenitsu'&&c.attacks%3===0&&!out.contentPierce)pierce(bs,u,target,options);
     if(id==='askeladd'&&!options.contentChain){for(let n=0;n<12&&alive(u)&&api.canFollow(u);n++){
      if(random()>=api.followChance(bs,u,.10,n>0,.99))break;const v=alive(target)?target:enemies(bs,u)[0];if(!v)break;
@@ -198,7 +199,7 @@
    if(!source||meta.dot||meta.isCounter||meta.contentCounter||!alive(u))return;
    const token=api.attackToken(bs,source,meta);
    if(has(u,'onana')){const c=state(u,'onana');if(c.failedToken!==token){c.failedToken=token;c.failedDodges+=gain(u,1);scope(u,'onana',()=>api.percent(u,'atk','content:onana',.04*c.failedDodges));}}
-   if(has(u,'antony-mu')){const c=state(u,'antony-mu');if(c.fearToken!==token){c.fearToken=token;if(random()<.15)scope(u,'antony-mu',()=>api.status(source,'fearTurns',3,u));}}
+   if(has(u,'antony-mu')){const c=state(u,'antony-mu');if(c.fearToken!==token){c.fearToken=token;if(random()<potentialRate(u,.15))scope(u,'antony-mu',()=>api.status(source,'fearTurns',3,u));}}
   }
   function damaged(bs,u){regularSerious(u);if(!alive(u)||!has(u,'yoshino-junpei'))return;const c=state(u,'yoshino-junpei');if(c.shieldUsed||u.hp>=u.maxHp*.50)return;
    c.shieldUsed=true;c.shieldTurns=3;c.shieldApplied=api.ownTurns(bs,u);c.shieldTag='content:moon-dregs';scope(u,'yoshino-junpei',()=>api.shield(u,atk(u)*1.5,c.shieldTag));c.shieldArmed=api.shieldValue(u,c.shieldTag)>0;
@@ -215,7 +216,7 @@
   }
   function reduction(u,source,meta){return !meta?.dot&&has(u,'kon')&&(api.category(source,'Reaper')||api.category(source,'Bleach'))?.50:0;}
   function attackBonus(bs,u){return has(u,'hogus-eagle')?enemies(bs,u).filter(v=>runtime(v).freezeTurns>0).length*.05:0;}
-  function misses(bs,u,options){return !options?.fearChecked&&!options?.dot&&!options?.isCounter&&((runtime(u).fearTurns>0&&random()<.15)||(runtime(u).sawContractMiss&&random()<.20));}
+  function misses(bs,u,options){return !options?.fearChecked&&!options?.dot&&!options?.isCounter&&((runtime(u).fearTurns>0&&random()<(host.StatPotential?.statusRate(u,'fearTurns',.15)??.15))||(runtime(u).sawContractMiss&&random()<(runtime(u).sawContractMiss===true?.20:runtime(u).sawContractMiss)));}
   function turnStart(bs,actor){
    for(const u of [...all(bs)])if(alive(u)&&u!==actor&&has(u,'n-doul')){const c=state(u,'n-doul');if(c.offTurn===bs.turnCount)continue;c.offTurn=bs.turnCount;c.offTurns=(c.offTurns||0)+1;if(c.offTurns%2===0){const v=pick(enemies(bs,u));if(v)scope(u,'n-doul',()=>skillHit(bs,u,v,atk(u)*.50));}}
   }

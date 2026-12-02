@@ -1,6 +1,7 @@
 /* Titan skills use the shared combat renderer, damage pipeline and summon caps. */
 (function(host){
  'use strict';
+ const potentialRate=(u,n)=>host.StatPotential?.rate(u,n)??n;
  if(host.createTitanSkills?.__titan_passivesWrapped)return;
  const instances=new WeakMap();
  host.createTitanSkills=function(api){
@@ -41,7 +42,7 @@
      const c=state(u,'beast-titan'),count=runtime(u).ownAttackCount||0;
      if(bs.mode!=='ball-arena'?u!==actor:c.lastRockTick!==bs.turnCount){
       const idle=bs.mode!=='ball-arena'||count===(c.lastRockAttacks||0);c.lastRockTick=bs.turnCount;c.lastRockAttacks=count;
-      if(idle){const amount=1+Math.floor(random()*2);c.rocks=Math.min(Number.MAX_SAFE_INTEGER,c.rocks+(api.watch?.gain(u,amount)??amount));}
+      if(idle){const amount=1+Math.floor(random()*2);c.rocks=Math.min(Number.MAX_SAFE_INTEGER,c.rocks+(api.watch?.resource(u,amount)??amount));}
      }
     }
     if(linked(u)){
@@ -76,9 +77,9 @@
     const shot=api.primary(bs,u,enemy,atk(u)*scale,{...options,...extra});out.hit ||= shot.hit;out.critical ||= shot.critical;out.damage+=shot.damage||0;out.killed ||= shot.killed;
    };
    if(id==='dumb-titan'){
-    const wheel=random();if(wheel<.30)return {...out,missed:true};
+    const wheel=random();if(wheel<potentialRate(u,.30))return {...out,missed:true};
     hit(target,1,{specialAttack:false});
-    if(wheel<.40){if(out.hit&&alive(target)&&api.allowed(target,u))api.status(target,'stunTurns',1,u);}
+    if(wheel<potentialRate(u,.40)){if(out.hit&&alive(target)&&api.allowed(target,u))api.status(target,'stunTurns',1,u);}
     else hit(enemies(bs,u).find(v=>v!==target),.50,{specialAttack:true});
    }else if(id==='war-hammer-titan'){
     if(!api.ownTurn(bs,u,options))return null;

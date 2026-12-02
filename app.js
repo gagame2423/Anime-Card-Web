@@ -11,7 +11,7 @@
 
 let ballRewardApplying=false;
 function isSimulationActive(){return Boolean(window.SandboxSystem?.active||window.PvPSystem?.active||window.AutoChessView?.active||window.SailingSea?.active||window.BallArena?.active&&!ballRewardApplying);}
-function gameInputLocked(){return Boolean(window.PenaltyView?.active||window.BallArena?.active)||isSimulationActive()||Boolean(window.PortalsSystem?.active)||Boolean(window.InfinitySystem?.active)||Boolean(window.ShopBulkSystem?.blocked)||Boolean(window.InfinitySystem?.blocked)||Boolean(window.GameStartup?.failed)||Boolean(window.HextechSystem?.active)||Boolean(window.TreasureChestOpening?.active);}
+function gameInputLocked(){return Boolean(window.PenaltyView?.active||window.BallArena?.active)||isSimulationActive()||Boolean(window.PortalsSystem?.active)||Boolean(window.InfinitySystem?.active)||Boolean(window.ShopBulkSystem?.blocked)||Boolean(window.InfinitySystem?.blocked)||Boolean(window.GameStartup?.failed)||Boolean(window.HextechSystem?.active)||Boolean(window.TreasureChestOpening?.active)||Boolean(window.InstantPack?.active)||Boolean(window.InventorySystem?.hasGodValleyReceipt);}
 
 const STORAGE_KEY = "anime_card_rng_save_v1";
 const LEGACY_STORAGE_KEYS = Object.freeze([
@@ -85,6 +85,7 @@ const defaultState = {
   equippedSkins: {},
   hextechUnlocks: {},
   hextechReceipt: '',
+  godValleyReceipt: '',
   mutations: {},
   equipment: [],
   upgrades: { rollSpeed: 0, luck: 0, expMulti: 0, coinMulti: 0 },
@@ -329,6 +330,7 @@ function cloneDefaultState() {
   equippedSkins: {},
   hextechUnlocks: {},
   hextechReceipt: '',
+  godValleyReceipt: '',
     mutations: {},
     inventory: {},
     equipment: [],
@@ -418,33 +420,33 @@ function getCardLevelStatMultiplier(cardOrId) {
   return 1 + Math.max(0, info.level - 1) * CARD_LEVEL_STAT_GROWTH;
 }
 
-function ensureCardProgress(cardId) {
+function ensureCardProgress(cardId, target=state) {
   const normalizedId = normalizeCardId(cardId);
   if (!normalizedId || !getCardById(normalizedId)) return null;
-  if (!state.cardProgress || typeof state.cardProgress !== "object") state.cardProgress = {};
-  if (!state.cardProgress[normalizedId]) state.cardProgress[normalizedId] = { level: 1, exp: 0 };
-  return state.cardProgress[normalizedId];
+  if (!target.cardProgress || typeof target.cardProgress !== "object") target.cardProgress = {};
+  if (!target.cardProgress[normalizedId]) target.cardProgress[normalizedId] = { level: 1, exp: 0 };
+  return target.cardProgress[normalizedId];
 }
 
-function grantCardExperience(cardId, amount, owner) {
+function grantCardExperience(cardId, amount, owner, target=state) {
   if (isSimulationActive()) return {gained:0,level:getCardLevelInfo(cardId).level,levelUps:0};
   const normalizedId = normalizeCardId(cardId);
-  if (state.cardProgress?.[normalizedId]?.level >= CARD_LEVEL_MAX) return {gained:0,level:CARD_LEVEL_MAX,levelUps:0};
+  if (target.cardProgress?.[normalizedId]?.level >= CARD_LEVEL_MAX) return {gained:0,level:CARD_LEVEL_MAX,levelUps:0};
   const safeAmount = Math.min(Number.MAX_SAFE_INTEGER,Math.max(0, Math.floor((Number(amount) || 0)*(window.RelicSystem?.expMultiplier(normalizedId,owner)||1))));
   if (!normalizedId || safeAmount <= 0 || !getCardById(normalizedId)) return { gained: 0, level: getCardLevelInfo(normalizedId).level, levelUps: 0 };
 
-  const progress = ensureCardProgress(normalizedId);
+  const progress = ensureCardProgress(normalizedId,target);
   if (!progress) return { gained: 0, level: 1, levelUps: 0 };
 
   const result = window.CardLevelSystem.grant(progress, getCardById(normalizedId), safeAmount);
-  if (result.level >= CARD_LEVEL_MAX) window.TimeTrialSystem?.clearXpCarry(normalizedId);
+  if (target===state && result.level >= CARD_LEVEL_MAX) window.TimeTrialSystem?.clearXpCarry(normalizedId);
   return result;
 }
 
-function getDuplicateCardRollExperience(cardOrId) {
+function getDuplicateCardRollExperience(cardOrId, target=state) {
   const card=typeof cardOrId==='object'?cardOrId:getCardById(cardOrId),id=card?.id || cardOrId;
-  if(state.cardProgress?.[id]?.level>=CARD_LEVEL_MAX)return 0;
-  const level=window.CardLevelSystem.normalizeLevel(state.cardProgress?.[id]?.level);
+  if(target.cardProgress?.[id]?.level>=CARD_LEVEL_MAX)return 0;
+  const level=window.CardLevelSystem.normalizeLevel(target.cardProgress?.[id]?.level);
   return Math.max(1,Math.floor(window.CardLevelSystem.duplicateReward(card,level) * (1+getWeatherBonus('exp')) * (window.InventorySystem?.multiplier('exp')||1) * (1+(window.AchievementSystem?.getExpBonus(state.achievementRewardReceipts)||0)+window.EquipmentSystem.flatBonus("exp")) * (window.EquipmentSystem?.expMultiplier()||1)));
 }
 
@@ -815,6 +817,7 @@ function normalizeState(parsed = {}) {
 
   Object.assign(normalized,window.CardSkinSystem.normalise(parsed));
   normalized.hextechUnlocks=Object.fromEntries(Object.entries(parsed.hextechUnlocks||{}).filter(([id,v])=>v===true&&getCardById(id)?.hextechExclusive));
+  normalized.godValleyReceipt=/^[a-f0-9]{32}$/.test(parsed.godValleyReceipt||'')?String(parsed.godValleyReceipt):'';
   normalized.hextechReceipt=typeof parsed.hextechReceipt==='string'&&/^[a-f0-9]{32}$/.test(parsed.hextechReceipt)?parsed.hextechReceipt:'';
   normalized.schemaVersion = SAVE_SCHEMA_VERSION;
   normalized.teamLoadouts = window.StorageSystem.normalizeTeamLoadouts(parsed.teamLoadouts);
@@ -1468,7 +1471,7 @@ function startCooldown() {
 
 function isCardRollUnlocked(card) {
   if(card.hextechExclusive&&state.hextechUnlocks?.[card.id]!==true)return false;
-  if (card.evolutionOnly || card.riftOnly || card.capsuleOnly || card.raidOnly || card.bossEventOnly || !(Number(card.chance) > 0)) return false;
+  if (card.treasureOnly || card.evolutionOnly || card.riftOnly || card.capsuleOnly || card.raidOnly || card.bossEventOnly || !(Number(card.chance) > 0)) return false;
   if(card.spookyExclusive&&!window.SpookySystem.unlocked())return false;
   return !card.unlockRequirement || window.AchievementSystem?.isUnlocked(card.unlockRequirement) || state.achievementRewardReceipts?.[card.unlockRequirement] === true;
 }
@@ -1556,10 +1559,11 @@ function getDisplayCard(card, mutations = [], previewLevel = null) {
     .filter(Boolean)
     .map(name => `[${name}]`)
     .join(" ");
+  const statPotential=window.StatPotential.snapshot(card?.id);
+  const {hp,atk}=window.StatPotential.statsAt(card,levelMultiplier,mutationStats,statPotential);
   return {
     name: prefix ? `${prefix} ${String(card?.name || "Unknown Card")}` : String(card?.name || "Unknown Card"),
-    hp: Math.max(0, Math.round((Number(card?.stats?.hp) || 0) * mutationStats.hp * levelMultiplier)),
-    atk: Math.max(0, Math.round((Number(card?.stats?.atk) || 0) * mutationStats.atk * levelMultiplier)),
+    hp,atk,statPotential,
     reward: Math.max(0, Math.floor(calculateCardReward(Number(card?.chance) || 0) * mutationMultiplier)),
     level: previewLevel === null ? levelInfo.level : window.CardLevelSystem.normalizeLevel(previewLevel),
     exp: levelInfo.exp,
@@ -1685,6 +1689,23 @@ function renderMutationBadges(container, mutations) {
 // ROLL CONTROLLER - COOLDOWN IS SET BEFORE ANY RESULT PROCESSING
 // ============================================================
 
+// Common acquisition for a normal roll and each pull of an Instant Pack.
+function acquireRolledCard(target,card,mutations,ready){
+  const id=card.id,key=getVariantKey(id,mutations),record=window.RollPerformanceSystem;
+  const ownedBeforeRoll=record.hasCard(target,id),firstCardUnlock=!ownedBeforeRoll&&!Object.hasOwn(target.cardProgress||{},id);
+  const isNewCardOrMutation=!ownedBeforeRoll||(mutations.length>0&&!record.hasVariant(target,key));
+  ready?.(isNewCardOrMutation);
+  const rollExp=target.cardProgress?.[id]?.level>=CARD_LEVEL_MAX?0:ownedBeforeRoll?getDuplicateCardRollExperience(card,target):calculateCardRollExperience(card,mutations);
+  const levelResult=grantCardExperience(id,rollExp,null,target);
+  const count=Number(target.unlocked[id])||0,offset=Number(target.mutations[key])||0;
+  if(count>=Number.MAX_SAFE_INTEGER||Math.max(offset,Number(target.inventory[key]?.count)||0)>=Number.MAX_SAFE_INTEGER)throw Error('Card storage is full.');
+  target.lastResultId=id;target.unlocked[id]=count+1;target.mutations[key]=offset+1;
+  const mutationIds=parseVariantKey(key).mutationIds;
+  target.inventory[key]={id,cardId:id,mutationIds,mutation:mutationIds.join('+'),count:Math.max(offset,Number(target.inventory[key]?.count)||0)+1};
+  record.acquired(target,id,key);
+  return {ownedBeforeRoll,firstCardUnlock,rollExp,levelResult};
+}
+
 function rollCard(source = "manual") {
   // HARD GATE: no trigger can bypass the cooldown, including keyboard,
   // programmatic calls, or Auto Roll.
@@ -1708,42 +1729,14 @@ function rollCard(source = "manual") {
     if (result.card) {
       const mutations = rollMutations();
       questRollEvent.mutationIds = mutations.map(m => m.id);
-      const variantKey = getVariantKey(result.card.id, mutations);
-      const cardId = normalizeCardId(result.card.id);
-      const ownedBeforeRoll = window.RollPerformanceSystem ? window.RollPerformanceSystem.hasCard(state, cardId) : getOwnedCardCount(cardId) > 0;
-      firstCardUnlock = !ownedBeforeRoll && !Object.hasOwn(state.cardProgress || {}, cardId);
-      const variantOwnedBeforeRoll = window.RollPerformanceSystem ? window.RollPerformanceSystem.hasVariant(state, variantKey) : getVariantEntries(cardId).some(entry => entry.key === variantKey && entry.count > 0);
-      const isNewCardOrMutation = !ownedBeforeRoll || (mutations.length > 0 && !variantOwnedBeforeRoll);
-      const revealRolledCard = (window.RollViewSystem?.cardResult?.(result.card, result.effectiveChance, mutations, isNewCardOrMutation) ?? true);
-      const levelInfoBeforeRoll = revealRolledCard ? getCardLevelInfo(result.card) : null;
-      const duplicateXp = ownedBeforeRoll
-        ? getDuplicateCardRollExperience(result.card)
-        : 0;
-      const rollExp = state.cardProgress?.[cardId]?.level >= CARD_LEVEL_MAX ? 0 : ownedBeforeRoll
-        ? duplicateXp
-        : calculateCardRollExperience(result.card, mutations);
-      const levelResult = grantCardExperience(cardId, rollExp);
-      window.PassiveSystem?.onRoll?.({ card: result.card, result, mutations, source, duplicate: ownedBeforeRoll, xpAward: rollExp });
-
-      state.lastResultId = cardId;
-      state.unlocked[cardId] = getUnlockedCountById(cardId) + 1;
-      state.mutations[variantKey] = (state.mutations[variantKey] || 0) + 1;
-      const inventoryEntry = state.inventory[variantKey];
-      if (inventoryEntry) {
-        inventoryEntry.count = Math.max(0, Math.floor(Number(inventoryEntry.count) || 0)) + 1;
-      } else {
-        const mutationIds = parseVariantKey(variantKey).mutationIds;
-        state.inventory[variantKey] = {
-          id: cardId,
-          cardId,
-          mutation: mutationIds.join("+"),
-          mutationIds,
-          count: 1
-        };
-      }
-
-      window.RollPerformanceSystem?.acquired(state, cardId, variantKey);
-      if (revealRolledCard) visualResult = {card:result.card,chance:result.effectiveChance,mutations,ownedBeforeRoll,rollExp,levelResult,levelInfoBeforeRoll};
+      let revealRolledCard=false,levelInfoBeforeRoll=null;
+      const data=acquireRolledCard(state,result.card,mutations,novel=>{
+        revealRolledCard=window.RollViewSystem?.cardResult?.(result.card,result.effectiveChance,mutations,novel)??true;
+        if(revealRolledCard)levelInfoBeforeRoll=getCardLevelInfo(result.card);
+      });
+      firstCardUnlock=data.firstCardUnlock;
+      window.PassiveSystem?.onRoll?.({card:result.card,result,mutations,source,duplicate:data.ownedBeforeRoll,xpAward:data.rollExp});
+      if(revealRolledCard)visualResult={card:result.card,chance:result.effectiveChance,mutations,...data,levelInfoBeforeRoll};
     } else {
       state.lastResultId = null;
       if (window.RollViewSystem?.missResult?.(result.score) ?? true) visualResult = {score:result.score};
@@ -2285,7 +2278,9 @@ function renderCollection() {
         requirement.textContent = `Requires ${getWeatherByReference(card.requiredWeather)?.name || card.requiredWeather}`;
         meta.appendChild(requirement);
       }
-      if(card?.riftOnly){
+      if(card?.treasureOnly){
+        const requirement=document.createElement('span');requirement.className='weather-requirement active';requirement.textContent='Sailing Sea Treasure Chest exclusive';meta.append(requirement);
+      } else if(card?.riftOnly){
         const requirement=document.createElement('span');requirement.className='weather-requirement active';requirement.textContent=window.RiftSystem.cardSource(card.id)+' exclusive • Never in normal RNG';meta.appendChild(requirement);
       } else if(card?.bossEventOnly){
         const requirement=document.createElement('span');requirement.className='weather-requirement active';requirement.textContent=getBossEventCardSource(card)+' exclusive • Never in normal RNG';meta.appendChild(requirement);
@@ -2448,6 +2443,7 @@ function salvageVariantCopies(cardId, variantKey, copies = 1) {
   const cashPerCopy = getSalvageValue(card, entry.mutations);
   const actualRemoved = decrementOwnershipVariant(card.id, entry.key, removed);
   window.RelicSystem?.ownershipChanged(entry.key,Math.max(0,entry.count-actualRemoved));
+  window.queueMicrotask(()=>window.ArtifactSystem.ownershipChanged());
   const cash = Math.max(0, cashPerCopy * actualRemoved);
   const scaledCash = getScaledCoinReward(cash);
   state.currency = Math.max(0, Number(state.currency) || 0) + scaledCash;
@@ -2596,14 +2592,15 @@ function renderPreview() {
   els.previewVariantCount.textContent = `x${getOwnedCardCount(card.id).toLocaleString("en-US")}`;
   els.previewHp.textContent = display.hp.toLocaleString("en-US");
   els.previewAtk.textContent = display.atk.toLocaleString("en-US");
+  window.StatPotentialView?.paintCardDetails(display.statPotential);
   els.previewPassiveName.textContent = getCardPassiveCopy(card).name || "No passive";
-  renderPassiveCopy(els.previewPassiveDescription, getCardPassiveCopy(card).name, getCardPassiveCopy(card).description);
+  renderPassiveCopy(els.previewPassiveDescription, getCardPassiveCopy(card).name, getCardPassiveCopy(card).description,card.id);
   const previewMutations = normalizeMutationObjects(variant.mutations);
   els.previewVariantLabel.textContent = previewMutations.length
     ? previewMutations.map(mutation => String(mutation?.name || "")).filter(Boolean).join(" + ")
     : "Normal Variant";
   els.previewCollectedCount.textContent = `x${getOwnedCardCount(card.id).toLocaleString("en-US")} total`;
-  els.previewRequirement.textContent = card.hextechExclusive ? (state.hextechUnlocks?.[card.id]?'Hextech unlocked · '+(card.requiredWeather?'Requires '+card.requiredWeather:'Available in normal rolls'):'Hextech Chest exclusive · Unlock once to enter normal weather-eligible rolls') : card.riftOnly ? window.RiftSystem.cardSource(card.id)+' exclusive • Never available in normal RNG' : card.bossEventOnly ? `${getBossEventCardSource(card)} exclusive • Never available in normal RNG` : card.raidOnly ? `${card.id==='pain'?'Akatsuki':['jogo','haruta'].includes(card.id)?'Shibuya':'Marine Ford'} Raid exclusive • Repeatable victory drop • Never available in normal RNG` : card.unlockRequirement
+  els.previewRequirement.textContent = card.treasureOnly?'Sailing Sea Treasure Chest exclusive':card.id==='prime-whitebeard'?'Evolve Lv.100 Whitebeard with Bisento':card.hextechExclusive ? (state.hextechUnlocks?.[card.id]?'Hextech unlocked · '+(card.requiredWeather?'Requires '+card.requiredWeather:'Available in normal rolls'):'Hextech Chest exclusive · Unlock once to enter normal weather-eligible rolls') : card.riftOnly ? window.RiftSystem.cardSource(card.id)+' exclusive • Never available in normal RNG' : card.bossEventOnly ? `${getBossEventCardSource(card)} exclusive • Never available in normal RNG` : card.raidOnly ? `${card.id==='pain'?'Akatsuki':['jogo','haruta'].includes(card.id)?'Shibuya':'Marine Ford'} Raid exclusive • Repeatable victory drop • Never available in normal RNG` : card.unlockRequirement
     ? `${card.questOnly ? 'Complete Quest Cards in the utility menu' : window.AchievementSystem?.requirementLabel(card.unlockRequirement) || card.unlockRequirement} • Permanently unlocked in the standard pool`
     : card.requiredWeather ? `Requires ${getWeatherByReference(card.requiredWeather)?.name || card.requiredWeather}` : 'Available in the standard pool';
 
@@ -4239,7 +4236,7 @@ function startBattle(useExistingSetup = true, autoStart = false) {
     const entry = getBattleVariantEntries(card.id).find(candidate => candidate.key === slot.variantKey);
     const display = getDisplayCard(card, entry.mutations);
     return {
-      card,
+      card,progressCardId:card.id,statPotential:display.statPotential,
       mutations: entry.mutations,
       variantKey: entry.key,
       cardInstance:{cardId:card.id,variantKey:entry.key,copy:slot.copy||0},
@@ -4252,6 +4249,7 @@ function startBattle(useExistingSetup = true, autoStart = false) {
   });
 
   window.RelicSystem.attachTeam(playerTeam);
+  window.ArtifactSystem.attachTeam(playerTeam);
   if (isTowerBattle() && window.TowerSystem?.completed(getTowerWeatherMode())) return;
   const towerFloor = isTowerBattle() ? window.TowerSystem.nextFloor(getTowerWeatherMode()) : null;
   const towerWeather = isTowerBattle() ? getTowerWeatherMode() : null;
@@ -4899,6 +4897,7 @@ function setSaveTransferStatus(message, failed = false) {
   if (status) { status.textContent = message; status.classList.toggle('is-error', failed); }
 }
 function buildCloudSaveBundle() {
+  if(window.InventorySystem.hasGodValleyReceipt&&!window.GodValleyRewards.recover().ok)throw new Error('Recover your paid opening in Storage before transferring this save.');
   if(window.InventorySystem.pendingHextech()&&!window.HextechSystem.recover().ok)throw new Error('Recover your paid Hextech reward in the Vault before transferring this save.');
   syncGameClockToNow(); refreshAchievements(); window.InventorySystem?.tick();
   if (![window.PenaltyStatsSystem.flush(),window.RiftSystem.flush(),window.PortalsSystem.flush(),window.ExpFoodSystem.flush(), window.InventorySystem.flush(), window.TowerSystem.flush(), window.AchievementSystem.flush(), window.TimeTrialSystem.flush(), window.RaidSystem.flush(), window.BossEventSystem.flush(), window.EvolutionSystem.flush(), window.EquipmentSystem.flush(), window.QuestSystem.flush(), window.QuestsSystem.flush(),window.SpookySystem.flush()].every(Boolean)) throw new Error('Your progress could not be saved. Please try again.');
@@ -4964,6 +4963,7 @@ function validateSaveRecord(key, value) {
     }
     ensure(window.CardSkinSystem.valid(value),'invalid cosmetic ownership or equipped skin');
     if('hextechUnlocks' in value){flags(value.hextechUnlocks,'Hextech unlocks');ensure(Object.keys(value.hextechUnlocks).every(id=>getCardById(id)?.hextechExclusive),'unknown Hextech card');}
+    if('godValleyReceipt' in value)ensure(typeof value.godValleyReceipt==='string'&&/^(?:[a-f0-9]{32})?$/.test(value.godValleyReceipt),'invalid God Valley receipt');
     if('hextechReceipt' in value)ensure(typeof value.hextechReceipt==='string'&&/^(?:[a-f0-9]{32})?$/.test(value.hextechReceipt),'invalid Hextech receipt');
     if('teamLoadouts' in value)ensure(window.StorageSystem.validTeamLoadouts(value.teamLoadouts),'invalid team presets');
     if('trainingDummyRewardReceipt' in value)ensure(typeof value.trainingDummyRewardReceipt==='string'&&/^[a-zA-Z0-9_-]{0,100}$/.test(value.trainingDummyRewardReceipt),'invalid training EXP receipt');
@@ -4998,6 +4998,7 @@ function validateSaveRecord(key, value) {
   } else if (key === window.InventorySystem.KEY) {
     if ('version' in value) ensure([1, 2, 3].includes(value.version), 'unsupported item save version.');
     ensure(object(value.items) || Array.isArray(value.items), 'items must contain item stacks.');
+    if('statPotential' in value)ensure(window.StatPotential.validSave(value.statPotential),'invalid Stat Potential grades or Worthiness.');
     if('treasureChests' in value)ensure(Number.isSafeInteger(value.treasureChests)&&value.treasureChests>=0,'Treasure Chests must be a nonnegative integer.');
     for (const entry of Object.values(value.items)) {
       if (object(entry)) {
@@ -5005,6 +5006,8 @@ function validateSaveRecord(key, value) {
         for (const field of ['id', 'name', 'description', 'type', 'icon', 'image', 'tier']) if (field in entry) ensure(typeof entry[field] === 'string', `${field} must be text.`);
       } else number(entry, 'item quantity');
     }
+    if(value.godValleyPending!=null)ensure(window.GodValleyRewards.validPlan(value.godValleyPending),'invalid God Valley opening receipt');
+    ensure(window.ArtifactSystem.validItems(value.items),'invalid Artifact or duplicate Artifact slot');
     if(value.hextechPending!=null)ensure(window.HextechSystem.validPlan(value.hextechPending),'invalid paid Hextech reward');
     ensure(window.RelicSystem.validItems(value.items),'invalid or duplicate Relic binding');
     if ('buffs' in value) counts(value.buffs, 'potion expiry');
@@ -5092,7 +5095,7 @@ function parseCloudSaveBundle(text) {
   return result;
 }
 // Evolution changes a cloned save first; no live ownership changes before commit.
-function canEvolveNow() { return !window.PenaltyView?.active && !window.PortalsSystem?.active && !window.ExpFoodSystem?.blocked && !window.EquipmentSystem?.blocked && !isSimulationActive() && !isImportingSave && !saveTransferBusy && !isBattleMatchActive() && window.EvolutionSystem.flush(); }
+function canEvolveNow() { return !window.InventorySystem.hasGodValleyReceipt&&!window.PenaltyView?.active && !window.PortalsSystem?.active && !window.ExpFoodSystem?.blocked && !window.EquipmentSystem?.blocked && !isSimulationActive() && !isImportingSave && !saveTransferBusy && !isBattleMatchActive() && window.EvolutionSystem.flush(); }
 function prepareEquipmentCraft(recipe, selected) {
   if(!canEvolveNow()||state.currency<recipe.cost)throw Error('Finish the current battle or check VNĐ.');
   if(!saveState()||!window.InventorySystem.flush())throw Error('Unable to save before crafting.');
@@ -5241,6 +5244,11 @@ function recordQuestBattleCompletion(battle,log=appendBattleLog) {
   if (!battle?.questContext || battle.questCompletionRecorded || ['surrender', 'aborted'].includes(battle.outcome)) return;
   battle.questCompletionRecorded = true;
   window.QuestSystem.record('battle', { ...battle.questContext, won: battle.questResultWon ?? (battle.outcome === 'victory'), room: battle.trial?.room, turns:Math.max(0,Math.floor(Number(battle.turnCount??battle.turnCounter)||0)), teamElements: battle.questContext.teamElements });
+}
+function recordStatTakedown(battle,victim,source){
+  if(!battle||battle.sandbox||battle.pvp||isSimulationActive())return false;
+  const credit=window.StatPotential.creditOriginal(battle,source,victim);
+  return credit?window.InventorySystem.creditWorthiness({[credit.id]:1}):false;
 }
 function recordQuestEnemyDefeat(battle, victim, source,log=appendBattleLog) {
   const materials=window.MaterialSystem.recordKill(battle,victim);
@@ -5593,20 +5601,22 @@ function normalizePassiveText(value) {
   if (Array.isArray(value)) return value.map(section => typeof section === 'object' ? `${section.name || ''}\n${normalizePassiveText(section.description)}` : normalizePassiveText(section)).join('\n\n');
   return String(value || 'No additional combat passive.').replace(/<br\s*\/?\s*>/gi, '\n').replace(/\\n/g, '\n');
 }
-function createPassiveExpandButton(name, description) {
+function createPassiveExpandButton(name, description, cardId=null) {
   const button = document.createElement('button'); button.type = 'button'; button.className = 'passive-expand-button';
   button.textContent = '+'; button.setAttribute('aria-label', 'Read full passive'); button.dataset.passiveExpand = 'true';
+  if(cardId)button.dataset.passiveCardId=cardId;
   button.dataset.passiveName = name || 'Passive'; button.dataset.passiveDescription = normalizePassiveText(description);
   button.addEventListener('click', event => { event.stopPropagation(); openPassiveDetails(button); }); return button;
 }
-function renderPassiveCopy(node, name, description) {
+function renderPassiveCopy(node, name, description, cardId=null) {
   if (!node) return; node.textContent = normalizePassiveText(description); node.classList.add('passive-copy');
   node.parentElement?.querySelector('.passive-expand-button')?.remove();
-  if (description) node.after(createPassiveExpandButton(name, description));
+  if (description) node.after(createPassiveExpandButton(name, description, cardId));
 }
 function openPassiveDetails(button) {
   setViewText('passiveDetailTitle', button.dataset.passiveName);
-  setViewText('passiveDetailText', normalizePassiveText(button.dataset.passiveDescription));
+  const text=document.getElementById('passiveDetailText'),id=button.dataset.passiveCardId;
+  window.PassiveScalingView.annotate(text,normalizePassiveText(button.dataset.passiveDescription),id,id?window.StatPotential.snapshot(id)[1]:0);
   openModal('passiveDetailModal'); document.querySelector('#passiveDetailModal .modal-close')?.focus();
 }
 document.addEventListener('keydown', event => {
@@ -5667,6 +5677,7 @@ if (window.PassiveSystem?.configureHost) {
     getCardById:id=>{const card=getCardById(id);return ['tower','raid','boss-event','spooky-hunt','time-trial','material-time-trial'].includes(getBattleMode())?window.EnemyStatsSystem.card(card):card;},
     ownedPassiveIds:()=>ALL_CARDS.filter(c=>isCardOwned(c.id)).map(c=>c.id),
     onUnitDefeated:(battle,victim,source,...args)=>{if(battle===getArenaBattleState()&&!isSimulationActive())window.MainGameAudio?.play('knockout');return recordQuestEnemyDefeat(battle,victim,source,...args);},
+    onTakedown:recordStatTakedown,
     onCombatShieldImpact:(battle,u,v,n,broken)=>{if(battle===getArenaBattleState()&&!isSimulationActive())window.MainGameAudio?.play(broken?'shield_break':'shield_hit');},
     appendBattleLog,
     showBattleFloatingText,
@@ -6050,7 +6061,7 @@ window.addEventListener('boost-pause-changed',event=>{
   }
   updateStats();renderUpgradeShop();renderAvailableCards();renderPotionInventory();window.PotionHudSystem.render();window.QuestsSystem?.render();
 });
-window.InventorySystem.configure({ getDropMultiplier: () => (window.AchievementSystem?.getDropMultiplier(state.achievementRewardReceipts) || 1) + (window.QuestsSystem?.bonus('drop') || 0) + (window.EquipmentSystem?.bonuses().drop || 0) });
+window.InventorySystem.configure({ canRerollPotential:id=>isCardOwned(id)&&!gameInputLocked()&&canEvolveNow(), getDropMultiplier: () => (window.AchievementSystem?.getDropMultiplier(state.achievementRewardReceipts) || 1) + (window.QuestsSystem?.bonus('drop') || 0) + (window.EquipmentSystem?.bonuses().drop || 0) });
 window.EquipmentSystem.configure({canAct:canEvolveNow,money:()=>state.currency,variants:getVariantEntries,prepare:prepareEquipmentCraft,onCommit:onEvolutionCommitted,onChange:()=>{updateStats();renderUpgradeShop();renderClockAndWeather(true);renderPotionInventory();},onBlocked:()=>{isAutoRolling=false;clearCooldownExpiryTimer();window.GameStartup?.report('equipment-save','Storage unavailable. Reload to recover your pending equipment craft.');}});
 window.ExpFoodSystem.configure({
   canAct:canEvolveNow, expMultiplier:id=>getExpMultiplier('all')*(window.RelicSystem?.expMultiplier(id)||1),
@@ -6070,6 +6081,11 @@ window.ExpFoodSystem.configure({
   onCommit:()=>{window.CloudSaveSystem?.markDirty();state=loadState();window.RollPerformanceSystem?.invalidateOwnership();syncOwnershipRecords();updateStats();renderPreview();renderCollection();renderAvailableCards();renderPotionInventory();}
 });
 document.getElementById('previewFeedButton')?.addEventListener('click',()=>{if(previewSelection)window.ExpFoodSystem.open(previewSelection.cardId);});
+window.StatPotentialView.configure({
+  card:getCardById,owned:isCardOwned,cards:()=>ALL_CARDS.filter(c=>isCardOwned(c.id)),
+  level:id=>getCardLevelInfo(id).level,canAct:()=>!gameInputLocked()&&canEvolveNow(),
+  changed:()=>{collectionNeedsRefresh=true;renderCollection();if(!els.previewModal.classList.contains('hidden'))renderPreview();renderPotionInventory();updateStats();}
+});
 window.StorageSystem.configure({canAct:canEvolveNow,canUse:()=>!isSimulationActive()&&!isImportingSave&&!saveTransferBusy,openSource:()=>openModal('itemSourceModal'),onUse:id=>{updateStats();renderUpgradeShop();window.PotionHudSystem?.render();if(id==='speed_battle_potion'&&window.PortalCombatView?.active)window.PortalCombatView.refreshTiming();if(id==='speed_battle_potion'&&battleState?.isBattling&&!battleState.finished&&!window.PortalCombatView?.active){if(['time-trial','material-time-trial'].includes(getBattleMode()))window.TimeTrialSystem.remaining(battleState);else if(!isTimeTrialBattle()&&!isSpookyBattle())scheduleNextBattleTurn();}}});
 // Cosmetic ownership and Hextech unlocks stay in the canonical account save.
 window.CardSkinSystem.configure({get:()=>state,equip:(cardId,skinId)=>{
@@ -6274,13 +6290,13 @@ window.InfinitySystem.configure({
   cards:()=>ALL_CARDS.filter(card=>isCardOwned(card.id)),
   variants:id=>getVariantEntries(id).filter(v=>v.count>0),
   describe:(card,variant,copy=0)=>({...window.RelicSystem.preview(card,getDisplayCard(card,variant.mutations),variant.key,copy),level:getCardLevelInfo(card.id).level}),
-  units:slots=>slots.map(slot=>{const card=getCardById(slot.cardId),variant=getVariantEntries(card.id).find(v=>v.key===slot.variantKey);if(!variant)throw Error('Owned card variant unavailable.');const display=getDisplayCard(card,variant.mutations);return{card:JSON.parse(JSON.stringify(card)),display:{...display},mutations:[...variant.mutations],variantKey:variant.key,cardInstance:{cardId:card.id,variantKey:variant.key,copy:slot.copy||0},level:getCardLevelInfo(card.id).level,hp:display.hp,maxHp:display.hp,atk:display.atk,defeated:false};}),
+  units:slots=>window.ArtifactSystem.attachTeam(slots.map(slot=>{const card=getCardById(slot.cardId),variant=getVariantEntries(card.id).find(v=>v.key===slot.variantKey);if(!variant)throw Error('Owned card variant unavailable.');const display=getDisplayCard(card,variant.mutations);return{card:JSON.parse(JSON.stringify(card)),progressCardId:card.id,statPotential:display.statPotential,display:{...display},mutations:[...variant.mutations],variantKey:variant.key,cardInstance:{cardId:card.id,variantKey:variant.key,copy:slot.copy||0},level:getCardLevelInfo(card.id).level,hp:display.hp,maxHp:display.hp,atk:display.atk,defeated:false};})),
   open:openModal,
   onEnter:()=>{clearAutoContinueBattleTimer();clearCooldownExpiryTimer();els.battleModal?.classList.add('hidden');},
   onExit:()=>{els.battleModal?.classList.remove('hidden');document.body.classList.add('modal-open');window.BattleWeatherHud?.render();window.CloudSaveSystem.afterActivity();resumeGameRuntime();if(isAutoRolling&&!isCooldownActive)attemptAutoRoll();},
   isWeatherActive,addWeather:addCombatWeather,
   prepare:battle=>{battle.questContext=window.QuestSystem.battleContext(battle,getActiveWeatherDefinitions().map(w=>w.id));},
-  onUnitDefeated:recordQuestEnemyDefeat,
+  onUnitDefeated:recordQuestEnemyDefeat,onTakedown:recordStatTakedown,
   onReward:()=>{saveState();updateStats();},
   onEnd:battle=>{if(battle.playerTeam.some(u=>u.hp>0&&!u.defeated))return;battle.questResultWon=false;battle.outcome='defeat';recordQuestBattleCompletion(battle);saveState();}
 });
@@ -6327,7 +6343,7 @@ function renderPortalStandardSelector(size,reset,locked){
 function releasePortalStandardSelector(){if(!portalSelectorHome)return;const n=els.battleSetup;portalSelectorHome.parent.insertBefore(n,portalSelectorHome.next);for(const [node,hidden]of portalSelectorHidden)node.classList.toggle('hidden',hidden);portalSelectorHidden=[];for(const id of ['battleTeamSlots','battleFighterGrid','battleVariantGrid']){const node=document.getElementById(id);if(node){node.style.pointerEvents='';node.inert=false;}}battleState=portalSavedBattle;arenaDeckKey='';portalSelectorHome=null;portalSavedBattle=null;}
 
 window.CardDetailsSystem.configure({
- canAct:canEvolveNow,
+ owned:isCardOwned,canAct:canEvolveNow,
  selectVariant:key=>{if(previewSelection){previewSelection.variantKey=key;renderPreview();}},
  toggleLock:id=>{state.cardLocks ||= {};if(isCardLocked(id))delete state.cardLocks[id];else state.cardLocks[id]=true;saveState();renderPreview();},
  notify:message=>window.ShopBulkSystem.notify(message)
@@ -6484,9 +6500,10 @@ function prepareBallMatch(mode,slots){
     if(!variant||!Number.isSafeInteger(slot.copy)||slot.copy<0||slot.copy>=variant.count||used.has(key))throw Error('An owned card copy is no longer available.');
     used.add(key);
     const display=getDisplayCard(card,variant.mutations);
-    return {card:detach(card),mutations:[...variant.mutations],variantKey:variant.key,cardInstance:{...slot},display:{...display},level:display.level,hp:display.hp,maxHp:display.hp,atk:display.atk,defeated:false};
+    return {card:detach(card),progressCardId:card.id,statPotential:display.statPotential,mutations:[...variant.mutations],variantKey:variant.key,cardInstance:{...slot},display:{...display},level:display.level,hp:display.hp,maxHp:display.hp,atk:display.atk,defeated:false};
   });
   window.RelicSystem.attachTeam(playerTeam);
+  window.ArtifactSystem.attachTeam(playerTeam);
   const enemyTeam=chooseBattleEnemyTeam(playerTeam,mode.id,mode.teamSize).filter(Boolean).map(u=>({...u,card:detach(u.card),display:{...u.display},mutations:[...(u.mutations||[])]}));
   if(enemyTeam.length!==mode.teamSize)throw Error('No opponent is available for this lineup.');
   const average=team=>Math.max(1,team.reduce((n,u)=>n+(u.level||1),0)/team.length);
@@ -6494,14 +6511,15 @@ function prepareBallMatch(mode,slots){
     initialPlayerLevel:average(playerTeam),initialEnemyLevel:average(enemyTeam),playerPower:calculateBattleTeamPower(playerTeam),enemyPower:calculateBattleTeamPower(enemyTeam),
     rewardBaseValue:enemyTeam.reduce((n,u)=>n+getSalvageValue(u.card,u.mutations||[]),0)};
   context.questContext=window.QuestSystem.battleContext(context,getActiveWeatherDefinitions().map(w=>w.id));
-  const receipt=window.OnlineUtils.token(),defeats=[];
+  const receipt=window.OnlineUtils.token(),defeats=[],worthiness={};
   const weatherIds=new Set(getActiveWeatherDefinitions().map(w=>String(w.id).toLowerCase()));
-  ballMatchContext={context,receipt,defeats};
+  ballMatchContext={context,receipt,defeats,worthiness};
   return {teamSize:mode.teamSize,playerTeam,enemyTeam,seed:Math.floor(Math.random()*4294967296),
     mimicPools:{player:window.PassiveSystem.ownedMimicPool(),enemy:enemyTeam.map(u=>u.card.id)},
     championChoices:{aqua:document.querySelector('input[name="aquaBattleMode"]:checked')?.value||'hp'},
     isWeatherActive:id=>weatherIds.has(String(id).toLowerCase()),addRandomCommonUncommonWeather:addCombatWeather,
-    onDefeat:(victim,source)=>{if(!defeats.some(d=>d.victim===victim))defeats.push({victim,source});}};
+    onDefeat:(victim,source)=>{if(!defeats.some(d=>d.victim===victim))defeats.push({victim,source});},
+    onTakedown:(battle,victim,source)=>{const credit=window.StatPotential.creditOriginal(battle,source,victim);if(credit)worthiness[credit.id]=(worthiness[credit.id]||0)+1;}};
 }
 function settleBallMatch(fight,mode){
   if(settledBallMatches.has(fight))return settledBallMatches.get(fight);
@@ -6527,6 +6545,7 @@ function settleBallMatch(fight,mode){
       if(key.quantity)log('Shibuya Raid Key +'+key.quantity+'.','victory');
       recordQuestBattleCompletion(context,log);
     }
+    if(!window.InventorySystem.creditWorthiness(pending.worthiness))log('Worthiness could not be saved.','status');
     if(!saveState())throw Error('Account progress could not be saved.');
     updateStats();renderPotionInventory();window.CloudSaveSystem?.markDirty();return rewards;
   }finally{ballRewardApplying=false;}
@@ -6547,7 +6566,57 @@ window.SailingSea.configure({
  onExit(){resumeGameRuntime();updateStats();}
 });
 document.getElementById('hubSailingButton')?.addEventListener('click',()=>window.SailingSea.open());
-window.TreasureChestOpening.configure({canOpen:canEvolveNow,onChange:()=>{renderPotionInventory();updateStats();}});
+function grantGodValleyCards(plan){
+  if(!window.GodValleyRewards.validPlan(plan))return false;
+  if(state.godValleyReceipt===plan.id)return true;
+  const openingPack=Boolean(window.GodValleyRewards.pack(plan.source)),previous=state,events=[],finishXp=new Set(),unlockAudio=[];
+  const draft={...state,unlocked:{...state.unlocked},mutations:{...state.mutations},inventory:{...state.inventory},cardProgress:structuredClone(state.cardProgress)};
+  if(openingPack&&draft.totalRolls>Number.MAX_SAFE_INTEGER-plan.rows.length)return false;
+  try{
+    for(const row of plan.rows){
+      if(openingPack)draft.totalRolls++;
+      if(row.kind==='card'){
+        const card=getCardById(row.id),mutations=normalizeMutationObjects(row.mutationIds);
+        const result=acquireRolledCard(draft,card,mutations);
+        if(result.levelResult.level>=CARD_LEVEL_MAX)finishXp.add(card.id);
+        if(result.firstCardUnlock)unlockAudio.push(card);
+      }else if(row.kind==='miss')draft.lastResultId=null;
+      if(openingPack)events.push({id:String(draft.totalRolls),startedAt:plan.startedAt,weatherIds:plan.weatherIds,cardId:row.kind==='card'?row.id:null,mutationIds:row.mutationIds||[]});
+    }
+    draft.godValleyReceipt=plan.id;state=draft;
+    if(!saveState(true))throw Error('Save unavailable.');
+  }catch(_){state=previous;window.RollPerformanceSystem.invalidateOwnership();return false;}
+  // Derived quests and visuals must never cause a paid opening to roll again.
+  for(const id of finishXp)window.TimeTrialSystem?.clearXpCarry(id);
+  for(const event of events)window.QuestSystem.record('roll',event);
+  if(unlockAudio.length)window.DropAudioSystem?.revealRoll(unlockAudio.sort((a,b)=>b.chance-a.chance)[0],true);
+  return true;
+}
+function refreshGodValley(){
+  collectionNeedsRefresh=true;refreshAchievements(false);renderCollection();
+  renderAvailableCards();renderPotionInventory();updateStats();if(previewSelection)renderPreview();
+}
+window.ArtifactSystem.configure({owned:isCardOwned,canAct:canEvolveNow,onChange:()=>{renderPotionInventory();if(previewSelection)renderPreview();}});
+window.GodValleyRewards.configure({
+  canOpen:()=>canEvolveNow()&&!window.SailingSea?.active&&!window.BallArena?.active&&!window.InstantPack?.active&&!window.HextechSystem?.active,
+  prepare:()=>{syncGameClockToNow();return window.EvolutionSystem.flush();},roll:drawCardFromPool,
+  mutations:()=>rollMutations().map(m=>m.id),weather:()=>getActiveWeatherDefinitions().map(w=>w.id),
+  grant:grantGodValleyCards,changed:refreshGodValley
+});
+window.InstantPack.configure({changed:renderPotionInventory});
+if(window.InventorySystem.hasGodValleyReceipt)window.GameStartup.ready(()=>{
+  const result=window.GodValleyRewards.recover();
+  if(!result.ok)window.ShopBulkSystem.notify(result.message);
+});
+window.giveTreasureChests=(count=5)=>{
+  if(!canEvolveNow()||!Number.isSafeInteger(count)||count<1)return false;
+  const ok=window.InventorySystem.grant('treasure_chest',count);if(ok)renderPotionInventory();return ok;
+};
+window.giveInstantPacks=(size=5,count=1)=>{
+  if(!canEvolveNow()||![5,10,25].includes(size)||!Number.isSafeInteger(count)||count<1)return false;
+  const ok=window.InventorySystem.grant('instant_pack_'+size,count);if(ok)renderPotionInventory();return ok;
+};
+window.giveGenkotsuMeteor=()=>window.ArtifactSystem.grant();
 
 window.AutoChessView.configure({
  canOpen:()=>!window.PenaltyView?.active&&canPlayPenalty(),

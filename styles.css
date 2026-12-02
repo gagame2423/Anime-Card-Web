@@ -5241,3 +5241,26 @@ body.battle-weather-visible #battleModal .battle-modal>.modal-header,body.battle
 @media(max-width:768px){.reward-preview{padding:8px}.reward-preview-grid{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));max-height:245px;gap:6px}.reward-tile{padding:4px!important}.reward-rate{font-size:13px}.reward-inspect-layout{padding:12px;gap:11px;grid-template-columns:minmax(100px,32%) minmax(0,1fr)}.reward-inspect-shell>header,.reward-inspect-shell>footer{padding:12px}.reward-inspect-section{font-size:13px}}
 @media(max-width:440px){.reward-inspect-layout{grid-template-columns:1fr}.reward-inspect-portrait{max-width:175px;width:100%;justify-self:center}.reward-inspect-portrait .reward-card-portrait{max-height:180px}.reward-inspect-portrait .reward-item-portrait{max-height:104px}.reward-inspect-shell>footer span{max-width:65%}}
 @media(prefers-reduced-motion:reduce){.reward-tile{transition:none}}
+
+/* All Card Index actions stay beside the identity, even with large stacks. */
+.index-details-card .details-heading { grid-template-columns:minmax(0,1fr) auto; column-gap:8px; }
+.details-heading-actions { display:flex; flex:0 0 auto; align-items:center; justify-content:flex-end; gap:6px; white-space:nowrap; }
+.index-details-card .details-heading .details-identity h2 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.index-details-card .details-heading #previewEquipButton { width:auto; min-width:0; min-height:32px; padding:7px 10px; font-size:10px; }
+.details-heading-actions #previewSkinButton { width:auto; min-height:30px; padding:5px 7px; font-size:10px; }
+.details-heading-actions .details-quantity { padding:5px 7px; font-size:clamp(10px,2.4vw,15px); font-variant-numeric:tabular-nums; }
+.details-potential-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.details-potential-stats>div { min-width:0; padding:10px 6px; }
+.details-potential-stats small { font-size:clamp(8px,2vw,11px); line-height:1.2; white-space:nowrap; }
+.details-stat-value { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:2px 6px; }
+.details-stat-value strong { font-size:clamp(13px,3.6vw,22px); line-height:1.1; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.details-stat-value .sp-grade { font-size:12px; }
+@media(max-width:420px) {
+  .index-details-card .details-heading { column-gap:4px; }
+  .details-heading-actions { gap:3px; }
+  .index-details-card .details-heading #previewEquipButton { padding-inline:6px; }
+  .details-heading-actions #previewSkinButton { padding-inline:4px; }
+  .details-heading-actions .details-quantity { max-width:59px; overflow:hidden; text-overflow:ellipsis; }
+  .details-potential-stats>div { padding:8px 2px; }
+  .details-stat-value { gap:2px; }
+}

@@ -16,7 +16,8 @@
     Object.freeze({id:'yuno-spirit',baseId:'yuno',itemId:'spirit_crown',level:100,resultLevel:1,name:'Yuno Spirit'}),
     Object.freeze({ id:'awakened-doflamingo', baseId:'doflamingo', itemId:'web_string', level:100,resultLevel:1, name:'Awakened Doflamingo' }),
     Object.freeze({ id:'sea-goddess-valkyrie', baseId:'noelle-silva', itemId:'sea_valkyrie', level:100,resultLevel:1, name:'Sea Goddess Valkyrie' }),
-    Object.freeze({ id:'prime-garp', baseId:'garp', itemId:'cannon_ball', level:100,resultLevel:1, name:'Prime Garp' })
+    Object.freeze({ id:'prime-garp', baseId:'garp', itemId:'cannon_ball', level:100,resultLevel:1, name:'Prime Garp' }),
+    Object.freeze({ id:'prime-whitebeard', baseId:'whitebeard', itemId:'bisento', level:100,resultLevel:1, name:'Prime WhiteBeard' })
   ]);
   const MATERIALS = Object.freeze([
     ...host.MaterialSystem.SPECIAL_ITEMS,
@@ -29,7 +30,8 @@
     Object.freeze({id:'spirit_crown',name:'Spirit Crown',type:'material',icon:'👑',image:'assets/spiritcrown.png',tier:'secret',description:'Evolve Lv.100+ Yuno into Yuno Spirit. Lucius Event Shop: 4,400 Lucius Event Coins.'}),
     Object.freeze({ id:'sea_valkyrie', name:'Sea Valkyrie', type:'material', icon:'🌊', image:'assets/mermaidscale.png', tier:'mythic', description:'Evolve Lv.100+ Noelle Silva into Sea Goddess Valkyrie. Lucius Event Shop: 4,000 Lucius Event Coins.' }),
     Object.freeze({ id:'web_string', name:'Web String', type:'material', icon:'🕸️', tier:'mythic', description:'Evolve Lv.100+ Doflamingo into Awakened Doflamingo. Marine Ford Raid Shop: 6,220 Coins.' }),
-    Object.freeze({ id:'cannon_ball', name:'Cannon Ball', type:'material', icon:'💣', tier:'mythic', description:'Evolve Lv.100+ Garp into Prime Garp. Marine Ford Raid Shop: 3,899 Coins.' })
+    Object.freeze({ id:'cannon_ball', name:'Cannon Ball', type:'material', icon:'💣', tier:'mythic', description:'Evolve Lv.100+ Garp into Prime Garp. Marine Ford Raid Shop: 3,899 Coins.' }),
+    Object.freeze({id:'bisento',name:'Bisento',type:'material',icon:'⚔',image:'assets/items/bisento.png',tier:'secret',description:'Evolve Lv.100 Whitebeard into Prime WhiteBeard, keeping Mutations. Found in Sailing Sea Treasure Chests.'})
   ]);
   const recipeParents=new Map(RECIPES.map(recipe=>[recipe.id,recipe.baseId]));
   const cardsById=new Map((host.ALL_CARDS||[]).map(card=>[card.id,card])),lineageCache=new WeakMap();

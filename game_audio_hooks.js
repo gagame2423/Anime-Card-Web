@@ -4,7 +4,7 @@
  'use strict';
  const doc=host.document,A=host.GameAudio;
  const element=e=>e?.target instanceof Element?e.target:e?.target?.parentElement;
- const ignored='#ballArenaModal,#sailingSeaModal';
+ const ignored='#ballArenaModal,#sailingSeaModal,#instantPackModal,#treasureChestModal';
  const ownEntry='#hubSailingButton,#hubBallButton,#ballArenaOpenButton,#hubAutoChessButton,#autochessOpenButton,[aria-controls="sailingSeaModal"],[aria-controls="ballArenaModal"],[aria-controls="autochessModal"]';
  doc.addEventListener('click',e=>{
   const node=element(e)?.closest('button,a[href],[role="button"],[role="tab"],summary');

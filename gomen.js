@@ -48,7 +48,7 @@
         return first;
       }finally{chains.delete(u);api.indices(bs);}
     }
-    function dodge(bs,u){if(has(u,GOJO)){const c=state(u,GOJO),bucket=c.bonuses.find(b=>b.turns===8);const n=api.watch?.gain(u,1)??1;if(bucket)bucket.count+=n;else c.bonuses.push({turns:8,count:n});c.streak+=n;if(c.streak>=4){c.streak=0;c.ready=true;}refresh(u);}}
+    function dodge(bs,u){if(has(u,GOJO)){const c=state(u,GOJO),bucket=c.bonuses.find(b=>b.turns===8);const n=api.watch?.resource(u,1)??1;if(bucket)bucket.count+=n;else c.bonuses.push({turns:8,count:n});c.streak+=n;if(c.streak>=4){c.streak=0;c.ready=true;}refresh(u);}}
     function incoming(bs,source,target,meta){if(has(target,GOJO)&&!meta.dot){state(target,GOJO).streak=0;}}
     function defeated(bs,victim){for(const u of all(bs))if(alive(u)&&has(u,TOJI)&&api.enemyTeam(bs,u).includes(victim)){const c=state(u,TOJI);if(api.ownTurn(bs,u))changeMode(u);else c.pendingMode=true;}}
     function ownStart(bs,u){if(api.ownTurn(bs,u)&&has(u,TOJI)&&state(u,TOJI).pendingMode){const c=state(u,TOJI);c.pendingMode=false;changeMode(u);}}

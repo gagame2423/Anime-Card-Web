@@ -1,14 +1,15 @@
 /* Yuno skills and additive shield layers. No persistence or reward hooks. */
 (function (host) {
   'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
   host.createYunoSkills = function (api) {
     const SPIRIT='yuno-spirit', DEMONIC='tower-champion-lucky', LIMIT=Number.MAX_VALUE/1024;
     const {runtime,id,has,alive,all,allies,enemies,team,atk,random,refresh,log}=api;
     const bounded=value=>Math.max(0,Math.min(LIMIT,Math.floor(Number(value)||0)));
     const state=(unit,key=id(unit))=>api.passiveRuntimeFor(unit,key).yuno ||= {entered:false,absorbed:0};
     const layerTotal=unit=>(runtime(unit).yunoShields||[]).reduce((sum,layer)=>Math.min(LIMIT,sum+layer.amount),0);
-    function addLayer(unit,amount,expiresAt=null,tag=null) {
-      const value=bounded(api.shieldAmount?api.shieldAmount(unit,amount):amount); if(!unit||!alive(unit)||!value)return;
+    function addLayer(unit,amount,expiresAt=null,tag=null,owner=unit) {
+      const value=bounded(api.shieldAmount?api.shieldAmount(unit,amount,owner):amount); if(!unit||!alive(unit)||!value)return;
       const r=runtime(unit),before=r.shield,layers=r.yunoShields ||= [];
       const lease=api.lease?.()||null;const existing=layers.find(layer=>layer.expiresAt===expiresAt&&(layer.tag??null)===tag&&(layer.yuukiLease||null)===lease);
       if(existing)existing.amount=Math.min(LIMIT,existing.amount+value);
@@ -41,22 +42,23 @@
       addLayer(unit,unit.hp*.30,(bs.turnCount||0)+3);
     }
     function shuffle(bs,unit) {
+      if(api.positionLocked?.(bs,unit))return false;
       const lineup=api.enemyTeam(bs,unit),positions=[],living=[];
       lineup.forEach((enemy,index)=>{if(alive(enemy)){positions.push(index);living.push(enemy);}});
       for(let index=living.length-1;index>0;index--){const other=Math.min(index,Math.floor(random()*(index+1)));[living[index],living[other]]=[living[other],living[index]];}
       positions.forEach((position,index)=>{lineup[position]=living[index];});
       const key=lineup===bs.playerTeam?'playerIndex':'enemyIndex';
-      bs[key]=Math.max(0,lineup.findIndex(alive));api.indices(bs);
+      bs[key]=Math.max(0,lineup.findIndex(alive));api.indices(bs);return true;
     }
     function afterAttack(bs,unit,target,outcome,options={}) {
       const key=id(unit);
       if(!alive(unit)||outcome?.skipped||options.isCounter)return;
-      if(key===SPIRIT && random()<.26){
-        shuffle(bs,unit);
+      if(key===SPIRIT && random()<potentialRate(unit,.26)){
+        const shuffled=shuffle(bs,unit);
         for(const enemy of [...enemies(bs,unit)])api.hit(bs,unit,enemy,atk(unit)*.48,{yunoSkill:true});
-        log('[PASSIVE] Spirit Wind Grimoire: shuffle + 48% ATK wave.','passive');
+        log('[PASSIVE] Spirit Wind Grimoire: '+(shuffled?'shuffle +':'Float Fruit blocked the shuffle;')+' 48% ATK wave.','passive');
       }
-      if(key===DEMONIC && random()<.44){
+      if(key===DEMONIC && random()<potentialRate(unit,.44)){
         let offset=outcome?.hit&&outcome.damage>0?1:0;
         // The ordinary primary hit is the first pierce hit, never doubled.
         for(const enemy of [...enemies(bs,unit)].filter(enemy=>enemy!==target)){
@@ -66,14 +68,14 @@
         log('[PASSIVE] Anti Spirit Grimoire: 22% decay per subsequent pierce hit.','passive');
       }
     }
-    const offensive=(source,target)=>source&&target&&has(source,DEMONIC)&&target.card?.element==='Holy'?2:1;
-    const defensive=(source,target)=>source&&target&&has(target,DEMONIC)&&source.card?.element==='Holy'?.78:1;
+    const offensive=(source,target)=>source&&target&&has(source,DEMONIC)&&target.card?.element==='Holy'?(host.StatPotential?.relative(source,2)??2):1;
+    const defensive=(source,target)=>source&&target&&has(target,DEMONIC)&&source.card?.element==='Holy'?(host.StatPotential?.relative(target,.78)??.78):1;
     function absorb(bs,source,target,amount,meta={}) {
-      if(!(amount>0)||!alive(source)||!has(target,DEMONIC)||meta.dot||random()>=.22)return false;
+      if(!(amount>0)||!alive(source)||!has(target,DEMONIC)||meta.dot||random()>=potentialRate(target,.22))return false;
       const value=bounded(amount),c=state(target,DEMONIC);
       c.absorbed=Math.min(LIMIT,c.absorbed+value);
       const lineup=team(bs,target),behind=lineup[lineup.indexOf(target)+1];
-      if(alive(behind))addLayer(behind,value);
+      if(alive(behind))addLayer(behind,value,null,null,target);
       log(`[PASSIVE] Anti Spirit Grimoire absorbed ${value.toLocaleString('en-US')} damage.`, 'passive');
       return true;
     }

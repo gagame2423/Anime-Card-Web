@@ -2,7 +2,7 @@
    a real opening must commit its loot and chest debit before any animation. */
 (function(host){
  'use strict';
- const TREASURE_CHEST_UNLOCKED = false;
+ const TREASURE_CHEST_UNLOCKED = true;
  const doc=host.document, root=doc.getElementById('treasureChestModal');
  const GROUP='treasure-chest', DURATION=Object.freeze({summon:1100,charge:1550,burst:700});
  const STAGES=Object.freeze(['summon','charge','burst','reveal']);
@@ -31,14 +31,7 @@
   mystery:'<path d="M12 3v18M3 12h18M6 6l12 12M18 6 6 18"/><circle cx="12" cy="12" r="4"/>'
  };
  const symbol=kind=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true">'+(icons[kind]||icons.item)+'</svg>';
- let bridge={},ui=null,timer=null,sequence=0;
- // FUTURE LOOT TABLE: return [{id:'registered_item_id', quantity:1}, ...].
- // Empty means unavailable. The opening path validates and commits all item
- // grants with the debit in one inventory transaction. Card-slot presentation
- // is already supported; actual card drops can extend the future reward plan.
- function openTreasureChestRewards(){return [];}
- let rollRewards=openTreasureChestRewards;
-
+ let ui=null,timer=null,sequence=0;
  function audio(key,file=false){
   if(file)host.GameAudio?.playFile(key,GROUP,{channel:'action',priority:5,gap:150,limit:1,fileFallback:'fuse'});
   else host.GameAudio?.play(key,GROUP);
@@ -77,8 +70,9 @@
    <div class="tc-inspect-layout"><div class="tc-inspect-showcase" aria-label="Treasure Chest artwork"><span class="tc-compass" aria-hidden="true"></span><div class="tc-inspect-aura" aria-hidden="true"></div>${chestArt()}<span class="tc-showcase-label">PRIZE OF THE GRAND LINE</span></div>
     <section class="tc-inspect-details"><span class="tc-tier"><i>◆</i> LEGENDARY TREASURE</span><h3>Riches await within</h3><p>${esc(item().description)}</p>
     <div class="tc-owned"><div><small>OWNED IN STORAGE</small><strong data-tc-owned>${fmt(count)}</strong></div>${chestArt('tc-owned-art')}</div>
-    <div class="tc-lock-note">${available?symbol('item'):LOCK}<div><b>${available?'Ready to open':'The treasure vault is sealed'}</b><p>${available?'Open a chest to discover its contents.':'Collect more chests by completing Sailing Sea voyages. Opening will become available in an upcoming update.'}</p></div></div>
-    <p class="tc-status" role="status"></p><button type="button" class="tc-primary tc-unlock-button" data-tc-action="open" ${!available||!count?'disabled':''}>${available?'Open Treasure Chest':'Unlocks in Upcoming Update'}</button>
+    <div class="tc-lock-note">${available?symbol('item'):LOCK}<div><b>${available?'Ready to open':'The treasure vault is sealed'}</b><p>${available?'Each chest gives 5 independent rewards. Duplicate drops are possible.':'Collect more chests by completing Sailing Sea voyages. Opening will become available in an upcoming update.'}</p></div></div>
+    <details class="tc-odds"><summary>Loot odds per slot</summary><dl>${host.GodValleyRewards.TABLE.map(row=>{const name=row.kind==='card'?host.ALL_CARDS.find(c=>c.id===row.id)?.name:row.kind==='artifact'?host.ArtifactSystem.DEFS[row.id]?.name:host.InventorySystem.getItem(row.id)?.name;return '<div><dt>'+esc(name||row.id)+(row.min!==row.max?' · '+row.min+'–'+row.max:'')+'</dt><dd>'+host.GodValleyRewards.percent(row)+'%</dd></div>';}).join('')}</dl></details>
+    <p class="tc-status" role="status"></p><button type="button" class="tc-primary tc-unlock-button" data-tc-action="open" ${!available||(!count&&!host.InventorySystem.hasGodValleyReceipt)?'disabled':''}>${available?'Open Treasure Chest':'Unlocks in Upcoming Update'}</button>
    </section></div><footer class="tc-footer"><span>SAILING SEA · PLACEMENT REWARD</span><button type="button" data-tc-action="close">Back to Storage</button></footer></article>`;
   root.querySelector('.tc-close')?.focus({preventScroll:true});audio('modal_open');return true;
  }
@@ -95,8 +89,15 @@
    return `<i class="tc-spark ${i%4===0?'is-cyan':''}" style="--sx:${dx.toFixed(3)};--sy:${dy.toFixed(3)};--spark-size:${4+(i%3)*3}px;--spark-delay:${(i%6)*24}ms"></i>`;
   }).join('');
  }
- function rewardMarkup(rows){
-  return rows.map((row,i)=>`<article class="tc-loot-card" data-kind="${esc(row.kind)}" style="--slot:${i};--fan:${(i-(rows.length-1)/2)*36}px;--tilt:${(i-(rows.length-1)/2)*8}deg"><span class="tc-loot-index">SLOT ${String(i+1).padStart(2,'0')}</span><div class="tc-loot-icon">${row.image?'<img src="'+esc(row.image)+'" alt="">':symbol(row.kind)}</div><strong>${esc(row.title)}</strong><small>${esc(row.subtitle||'')}</small>${row.quantity?'<b class="tc-loot-amount">×'+fmt(row.quantity)+'</b>':''}</article>`).join('');
+ function rewardMarkup(rows,preview){
+  return rows.map((row,i)=>{
+   const tag=preview?'article':'button',attrs=preview?'':'type="button" data-tc-prize="'+i+'" aria-label="Inspect '+esc(row.title)+'"';
+   const visual=row.image?'<img src="'+esc(row.image)+'" alt=""><span class="tc-art-fallback" hidden>✦</span>':symbol(row.kind);
+   return `<${tag} ${attrs} class="tc-loot-card" data-kind="${esc(row.kind)}" data-rarity="${esc(row.rarity||'')}" style="--slot:${i};--fan:${(i-(rows.length-1)/2)*30}px;--tilt:${(i-(rows.length-1)/2)*7}deg">
+    <span class="tc-loot-index">SLOT ${String(i+1).padStart(2,'0')}</span><div class="tc-loot-icon">${visual}</div><strong>${esc(row.title)}</strong>
+    ${row.grade?'<b class="gv-grade" data-grade="'+esc(row.grade)+'">'+esc(row.grade)+'</b>':''}
+    <small>${esc([row.subtitle,...(row.mutations||[]).map(m=>m.name)].filter(Boolean).join(' · '))}</small>${row.quantity?'<b class="tc-loot-amount">×'+fmt(row.quantity)+'</b>':''}</${tag}>`;
+  }).join('');
  }
  function sequenceMarkup(preview,rows){
   return `<article class="tc-shell tc-opening-shell">${header(preview?'SAILING SEA / ANIMATION PREVIEW':'SAILING SEA / TREASURE VAULT','Treasure Awakening',preview?'PREVIEW':'OPENING')}
@@ -107,7 +108,7 @@
      </div></div></div>
     <div class="tc-burst-light"></div><i class="tc-shockwave"></i><i class="tc-shockwave second"></i><div class="tc-spark-field">${sparks()}</div>
    </div>
-   <section class="tc-rewards" hidden aria-label="Revealed reward slots"><div class="tc-reveal-inscription">✦ ${preview?'LOOT PREVIEW · REWARDS NOT FINAL':'LOOT SECURED'} ✦</div><div class="tc-loot-grid" style="--loot-count:${Math.min(4,rows.length)}">${rewardMarkup(rows)}</div></section>
+   <section class="tc-rewards" hidden aria-label="Revealed reward slots"><div class="tc-reveal-inscription">✦ ${preview?'LOOT PREVIEW · REWARDS NOT FINAL':'LOOT SECURED'} ✦</div><div class="tc-loot-grid" style="--loot-count:${Math.min(5,rows.length)}">${rewardMarkup(rows,preview)}</div></section>
    <div class="tc-stage-caption" role="status" aria-live="polite"><h3 data-tc-stage-title></h3><p data-tc-stage-description></p></div>
    <ol class="tc-steps" aria-label="Opening progress">${STAGES.map((stage,i)=>`<li data-tc-step="${stage}"><i>${i+1}</i><span>${['Summon','Charge','Burst','Reveal'][i]}</span></li>`).join('')}</ol>
    <footer class="tc-footer tc-sequence-footer"><span>${preview?'PREVIEW ONLY · NO CHESTS CONSUMED':'REWARD SAVED TO STORAGE'}</span><div><button type="button" data-tc-action="skip">Reveal Now</button><button type="button" data-tc-action="replay" hidden>Replay Preview</button><button type="button" class="tc-primary" data-tc-action="continue" hidden>Continue</button></div></footer>
@@ -153,33 +154,23 @@
  function status(message){const n=root?.querySelector('.tc-status');if(n)n.textContent=message;}
  function beginReal(){
   if(!TREASURE_CHEST_UNLOCKED||!ui||ui.stage!=='inspect')return false;
-  if(bridge.canOpen?.()===false){status('Finish the current activity before opening a chest.');return false;}
-  if(owned()<1){status('You need a Treasure Chest in Storage.');return false;}
-  const inventory=host.InventorySystem;
-  let rows;
-  try{rows=rollRewards();}catch(_){status('Loot table unavailable. No chest was used.');return false;}
-  if(!Array.isArray(rows)||!rows.length||rows.length>12){status('Loot table is not ready. No chest was used.');return false;}
-  const rewards=[];
-  for(const row of rows){
-   const entry=inventory.getItem(row?.id);
-   if(!entry||!Number.isSafeInteger(row.quantity)||row.quantity<1||entry.type==='relic'||entry.type==='portal'){status('Loot table is invalid. No chest was used.');return false;}
-   rewards.push({kind:'item',title:entry.name,subtitle:entry.tier.toUpperCase(),image:entry.image,quantity:row.quantity});
-  }
-  // Atomic stock + item grants; future cards/relic instances require their
-  // own account reward transaction when the actual loot table is specified.
-  if(!inventory.transactItems(draft=>{
-   const stack=draft[item().id];if(!stack||stack.quantity<1)return false;stack.quantity--;
-   for(const row of rows){
-    const entry=draft[row.id];if(!entry||entry.quantity>Number.MAX_SAFE_INTEGER-row.quantity)return false;entry.quantity+=row.quantity;
-   }
-   return true;
-  })){status('Unable to save the opening. No chest was used.');return false;}
-  startSequence(false,rewards);bridge.onChange?.();return true;
+  const result=host.GodValleyRewards.open(item().id);
+  if(!result.ok){status(result.message);return false;}
+  const rewards=result.plan.rows.map(host.GodValleyRewards.display);
+  ui.loot=result.plan.rows;
+  return startSequence(false,rewards);
  }
  if(root){
   root.addEventListener('click',event=>{
    const action=event.target?.closest?.('[data-tc-action]')?.dataset.tcAction;
-   if(!ui||!action)return;
+   if(!ui)return;
+   const prize=event.target?.closest?.('[data-tc-prize]');
+   if(prize&&!ui.preview&&ui.stage==='reveal'){
+    const row=ui.loot?.[Number(prize.dataset.tcPrize)];
+    if(row)host.RewardPreview.inspect(row,prize);
+    return;
+   }
+   if(!action)return;
    if(action==='close'||action==='continue')close();
    else if(action==='open')beginReal();
    else if(action==='replay'&&ui.preview&&ui.stage==='reveal')preview();
@@ -192,11 +183,11 @@
   root.addEventListener('cancel',event=>{event.preventDefault();close();});
   root.addEventListener('close',()=>{if(!root.open)finishClose();});
   host.addEventListener('keydown',event=>{
-   if(!root.open||!ui)return;
+   if(!root.open||!ui||host.RewardPreview?.active)return;
    if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close();}
    else if(!['Tab','Enter',' '].includes(event.key))event.stopPropagation();
   },true);
  }
- host.TreasureChestOpening=Object.freeze({open:inspect,close,preview,configure:options=>{bridge=options||{};},configureRewards:fn=>{if(typeof fn==='function')rollRewards=fn;},get unlocked(){return TREASURE_CHEST_UNLOCKED;},get active(){return !!ui&&root?.open;},get stage(){return ui?.stage||null;}});
+ host.TreasureChestOpening=Object.freeze({open:inspect,close,preview,get unlocked(){return TREASURE_CHEST_UNLOCKED;},get active(){return !!ui&&root?.open;},get stage(){return ui?.stage||null;}});
  host.previewTreasureChestAnimation=preview;
 })(window);

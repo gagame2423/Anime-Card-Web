@@ -13,6 +13,7 @@
   const ALIASES = Object.freeze({
     Villain: 'Villian',
     AntiVillain: 'AntiVillian',
+    Swordsman: 'Swordman',
     Jojo: 'JoJo'
   });
   const valid = new Set(TYPES);

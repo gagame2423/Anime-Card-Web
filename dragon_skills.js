@@ -1,6 +1,7 @@
 /* New DragonWarrior skills. Only battle-local state; existing cards are untouched. */
 (function(host){
  'use strict';
+  const potentialRate=(unit,base)=>host.StatPotential?.rate(unit,base)??base;
  if(host.createDragonSkills?.__dragon_skillsWrapped)return;
  host.createDragonSkills=function(api){
   const IDS=Object.freeze(['goku-ssj3','vegeta-ssj2','broly','ultimate-gohan','golden-frieza']);
@@ -8,7 +9,7 @@
   const state=(u,key)=>api.passiveRuntimeFor(u,key).dragon ||= {entered:false,attacks:0,bonus:0,bulmaBonus:0,next:0};
   const front=(bs,u)=>api.front(bs,team(bs,u));
   function entry(bs,u){for(const key of IDS)if(has(u,key)){const c=state(u,key);if(c.entered)continue;c.entered=true;if(key==='ultimate-gohan'){const r=api.runtime(u);r.critChanceBonus+=.15;r.critDamageBonus+=.30;}}}
-  function crit(bs,u){if(!bs||!host.CategorySystem.has(u,'DragonWarrior'))return 0;return allies(bs,u).reduce((n,owner)=>n+(has(owner,'ultimate-gohan')?.05:0)+(has(owner,'goku-ssj3')?.05:0),0);}
+  function crit(bs,u){if(!bs||!host.CategorySystem.has(u,'DragonWarrior'))return 0;return allies(bs,u).reduce((n,owner)=>n+(has(owner,'ultimate-gohan')?potentialRate(owner,.05):0)+(has(owner,'goku-ssj3')?.05:0),0);}
   function startTurn(bs,actor){
    if(!all(bs).some(u=>IDS.includes(u.card?.id)||IDS.some(key=>has(u,key))||api.runtime(u).dragonAuraApplied))return;
    bs.dragonActor=actor;
@@ -25,7 +26,7 @@
     api.runtime(u).dragonAuraApplied=aura;api.setAtk(u,'supernova-aura',aura?.10:0);api.setHp(u,'supernova-aura',aura?.10:0);
    }
   }
-  function healFactor(bs,u){return bs&&enemies(bs,u).some(owner=>has(owner,'golden-frieza')&&owner!==bs.dragonActor)?.8:1;}
+  function healFactor(bs,u){const owner=bs&&enemies(bs,u).find(o=>has(o,'golden-frieza')&&o!==bs.dragonActor);return owner?1-potentialRate(owner,.20):1;}
   function target(bs,u,fallback,options){if(has(u,'golden-frieza')&&!options.isFollowUp&&!state(u,'golden-frieza').attacks)return enemies(bs,u).reduce((a,b)=>!a||atk(b)<atk(a)?b:a,null)||fallback;return fallback;}
   function prepare(bs,u,options){
    if(has(u,'goku-ssj3')&&!options.isFollowUp){const c=state(u,'goku-ssj3'),bonus=c.next;c.next=0;return {...options,damageMultiplier:(Number(options.damageMultiplier)||1)*(1+bonus)};}
@@ -38,7 +39,7 @@
   function replacement(bs,u,target,options){
    let targets=null,scale=1,ignoreReduction=false;
    if(has(u,'vegeta-ssj2')&&!options.isFollowUp&&state(u,'vegeta-ssj2').attacks===10){targets=[...enemies(bs,u)];scale=10;ignoreReduction=true;}
-   else if(has(u,'golden-frieza')&&random()<.30){targets=enemies(bs,u).slice(0,3);scale=.5;}
+   else if(has(u,'golden-frieza')&&random()<potentialRate(u,.30)){targets=enemies(bs,u).slice(0,3);scale=.5;}
    if(!targets)return null;
    const result={hit:false,damage:0,killed:false,target,attacker:u};
    for(const enemy of targets){if(!alive(u))break;const shot=api.primary(bs,u,enemy,atk(u)*scale,{...options,ignoreReduction});result.hit ||= shot.hit;result.damage+=shot.damage||0;result.killed ||= shot.killed;}

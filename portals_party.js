@@ -2,7 +2,7 @@
 (function(host){
  'use strict';
  const U=host.OnlineUtils,R=host.PortalRules,P=()=>host.PortalsSystem,V=()=>host.PortalCombatView;
- const PROTOCOL='acr-portals-v2',CONNECT=U.PEER_CONNECT_TIMEOUT_MS;
+ const PROTOCOL='acr-portals-v4',CONNECT=U.PEER_CONNECT_TIMEOUT_MS;
  let peer=null,connections=new Map(),role='',room='',size=2,members=[],portal=null,localId='',phase='idle',revision=0,generation=0,signature='',queue=Promise.resolve(),attemptTimer=null,turnTimer=null,watchdog=null,ackTimer=null,pending=new Set(),hash='',seq=0,lastTurn=0,runId='',seed=0,busy=false;
  const name=value=>String(value||'Player').replace(/[\u0000-\u001f]/g,'').slice(0,40);
  const isHost=()=>role==='host';
