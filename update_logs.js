@@ -244,6 +244,17 @@
   }, {units:'the-lich rock-xebec gold-roger prime-whitebeard charlotte-linlin shiki figarland-garling',
       items:'treasure_chest bisento genkotsu_meteor instant_pack_5 instant_pack_10 instant_pack_25 stat_cube perfect_stat_cube',
       jumps:'sailing inventory index',art:'item:instant_pack_25'});
+  release(37, 'Winter Wonderland', 'Meet at the Winter Lodge, pick a Christmas Agent and bring back Candy Canes throughout December.', {
+    'WINTER ARCADE': [
+      'Five games rotate each real hour: Silent Night Delivery, Avalanche Surfer, Snowball Blitz, North Pole Rush and Sleigh Drop. Choose any owned card; its categories and element unlock perks for the featured game. Entry is free.',
+      'Earn Candy Canes from deliveries, distance, waves, fulfilled orders and chimney combos. Eligible battles also drop Candy Canes throughout December.'
+    ],
+    'WINTER SHOP & MILESTONES': [
+      'Spend Candy Canes at the Winter Shop. Winter Capsules can be opened repeatedly from the reveal screen, one or five at a time.',
+      'Eight Winter Wonderland achievements award permanent account farming bonuses, including Luck and Candy Cane Gain.'
+    ],
+    'COMBAT': ['Float Fruit can stop Frieza and other hostile formation changes, including when an ally has copied Shiki’s passive.']
+  }, { items:'candy_cane winter_capsule', jumps:'winter winter-shop achievements', art:'item:winter_capsule' })
 
   const jumps = {
     summon:['Summon','Return to the roll altar','unit:starter-common'],
@@ -264,6 +275,8 @@
     hueco:['Hueco Rift','View Arrancar and their rewards','unit:ulquiorra'],
     boss:['Boss Event','See the active challenge','unit:boss-event-alucard'],
     spooky:['Spooky Hunt','Enter the Halloween setup','unit:the-clown'],
+    winter:['Winter Wonderland','Visit the Winter Lodge and hourly arcade','item:candy_cane'],
+    'winter-shop':['Winter Shop','Trade Candy Canes and open Winter Capsules','item:winter_capsule'],
     infinity:['Infinity','Build for the weekly Category','item:star_orb'],
     pvp:['Online PvP','Create or join a friend’s room','unit:kr-kuuga'],
     sandbox:['Sandbox','Test a lineup in practice','unit:senku'],

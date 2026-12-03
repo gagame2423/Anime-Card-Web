@@ -11,7 +11,7 @@
 
 let ballRewardApplying=false;
 function isSimulationActive(){return Boolean(window.SandboxSystem?.active||window.PvPSystem?.active||window.AutoChessView?.active||window.SailingSea?.active||window.BallArena?.active&&!ballRewardApplying);}
-function gameInputLocked(){return Boolean(window.PenaltyView?.active||window.BallArena?.active)||isSimulationActive()||Boolean(window.PortalsSystem?.active)||Boolean(window.InfinitySystem?.active)||Boolean(window.ShopBulkSystem?.blocked)||Boolean(window.InfinitySystem?.blocked)||Boolean(window.GameStartup?.failed)||Boolean(window.HextechSystem?.active)||Boolean(window.TreasureChestOpening?.active)||Boolean(window.InstantPack?.active)||Boolean(window.InventorySystem?.hasGodValleyReceipt);}
+function gameInputLocked(){return Boolean(window.ChristmasView?.active||window.WinterCapsule?.active||window.PenaltyView?.active||window.BallArena?.active)||isSimulationActive()||Boolean(window.PortalsSystem?.active)||Boolean(window.InfinitySystem?.active)||Boolean(window.ShopBulkSystem?.blocked)||Boolean(window.InfinitySystem?.blocked)||Boolean(window.GameStartup?.failed)||Boolean(window.HextechSystem?.active)||Boolean(window.TreasureChestOpening?.active)||Boolean(window.InstantPack?.active)||Boolean(window.InventorySystem?.hasGodValleyReceipt);}
 
 const STORAGE_KEY = "anime_card_rng_save_v1";
 const LEGACY_STORAGE_KEYS = Object.freeze([
@@ -1121,7 +1121,7 @@ function getLuckMultiplier() {
 }
 
 function getCooldownMs() {
-  return BASE_COOLDOWN_MS / ((1 + state.upgrades.rollSpeed * SPEED_FACTOR + getWeatherBonus("rollSpeed")) * (window.InventorySystem?.multiplier("speed") || 1) * (1 + (window.EquipmentSystem?.bonuses().rollSpeed || 0)));
+  return BASE_COOLDOWN_MS / ((1 + state.upgrades.rollSpeed * SPEED_FACTOR + getWeatherBonus("rollSpeed")) * (window.InventorySystem?.multiplier("speed") || 1) * (1 + (window.EquipmentSystem?.bonuses().rollSpeed || 0)) * (1 + (window.AchievementSystem?.getSpeedBonus(state.achievementRewardReceipts)||0)));
 }
 
 function getUpgradeCost(baseCost, level) {
@@ -4308,6 +4308,7 @@ function startBattle(useExistingSetup = true, autoStart = false) {
   try { battleState.questContext = window.QuestSystem.battleContext(battleState, getActiveWeatherDefinitions().map(w => w.id)); }
   catch (error) { appendBattleLog(error.message, 'status'); }
   window.RollPerformanceSystem.cancel(paintBattleLog);pendingBattleLogs=[];window.BattleLogView.restore(document);
+  window.ChristmasEvent.startCombat(battleState);
   window.PassiveSystem?.beginBattle?.(battleState);
   if (isTimeTrialBattle()) window.TimeTrialSystem.prepareAfterEntry(battleState);
   document.getElementById('timeTrialSummary')?.classList.add('hidden');
@@ -4348,6 +4349,7 @@ function executeBattleTurn() {
     battleState.currentTurn = Math.max(0, Number(battleState.currentTurn) || 0) + 1;
     appendBattleLog(`TURN ${battleState.currentTurn} • ${battleState.turn === 'player' ? 'PLAYER' : 'ENEMY'} ATTACK`, battleState.turn === 'player' ? 'player' : 'enemy');
     const actedSide = battleState.turn;
+    window.ChristmasEvent.advanceCombat(battleState,battleState.scheduledTurnMs||getBattleTurnMs());
     let resolution = window.PassiveSystem?.resolveTurn?.(battleState) || { ended: false, winner: null };
     if (isTimeTrialBattle()) resolution = window.TimeTrialSystem.afterTurn(battleState, resolution, actedSide);
 
@@ -4999,6 +5001,7 @@ function validateSaveRecord(key, value) {
     if ('version' in value) ensure([1, 2, 3].includes(value.version), 'unsupported item save version.');
     ensure(object(value.items) || Array.isArray(value.items), 'items must contain item stacks.');
     if('statPotential' in value)ensure(window.StatPotential.validSave(value.statPotential),'invalid Stat Potential grades or Worthiness.');
+    if('winter' in value)ensure(window.ChristmasEvent.validProgress(value.winter),'invalid Winter Wonderland progression.');
     if('treasureChests' in value)ensure(Number.isSafeInteger(value.treasureChests)&&value.treasureChests>=0,'Treasure Chests must be a nonnegative integer.');
     for (const entry of Object.values(value.items)) {
       if (object(entry)) {
@@ -5006,7 +5009,7 @@ function validateSaveRecord(key, value) {
         for (const field of ['id', 'name', 'description', 'type', 'icon', 'image', 'tier']) if (field in entry) ensure(typeof entry[field] === 'string', `${field} must be text.`);
       } else number(entry, 'item quantity');
     }
-    if(value.godValleyPending!=null)ensure(window.GodValleyRewards.validPlan(value.godValleyPending),'invalid God Valley opening receipt');
+    if(value.godValleyPending!=null)ensure(window.GodValleyRewards.validPlan(value.godValleyPending),'invalid pending loot opening receipt');
     ensure(window.ArtifactSystem.validItems(value.items),'invalid Artifact or duplicate Artifact slot');
     if(value.hextechPending!=null)ensure(window.HextechSystem.validPlan(value.hextechPending),'invalid paid Hextech reward');
     ensure(window.RelicSystem.validItems(value.items),'invalid or duplicate Relic binding');
@@ -5149,7 +5152,7 @@ function onEvolutionCommitted() {
 // ============================================================
 function getAchievementSnapshot() {
   const penalty=window.PenaltyStatsSystem.snapshot();
-  return {penaltyPerfectSessions:penalty.totals.perfectSessions,penaltyAccuracy:penalty.upgrades.accuracy,penaltyTopCorners:penalty.totals.topCorners, uniqueCards: getUniqueCount(), totalRolls: state.totalRolls, currency: state.currency,
+  return {...window.ChristmasEvent.achievementSource(window.InventorySystem.winterProgress()),penaltyPerfectSessions:penalty.totals.perfectSessions,penaltyAccuracy:penalty.upgrades.accuracy,penaltyTopCorners:penalty.totals.topCorners, uniqueCards: getUniqueCount(), totalRolls: state.totalRolls, currency: state.currency,
     spookyRuns:window.SpookySystem?.snapshot().runs||0,spookyEvolution:state.achievementRewardReceipts?.['evolution_jason-13th']?1:0,spookyCollection:(window.SpookySystem?.COLLECTION||[]).filter(id=>window.RollPerformanceSystem.hasCard(state,id)).length,
     knownBossWins: window.BossEventSystem?.totalWins() || 0, knownBattleWins: window.TowerSystem?.victories || 0, knownRaidWins: window.RaidSystem?.totalWins() || 0, towerProgress: window.TowerSystem?.getProgressSnapshot() || {}, timeTrialRoom: window.TimeTrialSystem?.bestRoom || 0 };
 }
@@ -5226,7 +5229,7 @@ function renderAchievements() {
   }
   setCachedText(document.getElementById('achievementRewardStatus'), `${ready} ready to claim · ${claimed} rewards received`);
   const receipts=state.achievementRewardReceipts;
-  setCachedText(document.getElementById('achievementBonuses'), `EXP +${achievements.getExpBonus(receipts)} · VNĐ +${achievements.getCoinBonus(receipts)} · Drops x${achievements.getDropMultiplier(receipts).toFixed(2)}`);
+  setCachedText(document.getElementById('achievementBonuses'), `EXP +${achievements.getExpBonus(receipts)} · VNĐ +${achievements.getCoinBonus(receipts)} · Drops x${achievements.getDropMultiplier(receipts).toFixed(2)} · Roll Speed +${Math.round(achievements.getSpeedBonus(receipts)*100)}% · Candy Canes +${Math.round(achievements.getCandyBonus(receipts)*100)}%`);
   achievements.render(document.getElementById('achievementList'), category, () => {
     saveState(); updateStats(); renderUpgradeShop(); renderAvailableCards(); renderCollection(); refreshAchievements();
   });
@@ -5251,6 +5254,10 @@ function recordStatTakedown(battle,victim,source){
   return credit?window.InventorySystem.creditWorthiness({[credit.id]:1}):false;
 }
 function recordQuestEnemyDefeat(battle, victim, source,log=appendBattleLog) {
+  if(!isSimulationActive()){
+    const canes=window.ChristmasEvent.defeat(battle,victim,source);
+    if(canes)rememberBattleLoot(battle,'item',window.ChristmasEvent.CANDY,canes);
+  }
   const materials=window.MaterialSystem.recordKill(battle,victim);
   if(materials.length)log(materials.map(row=>window.InventorySystem.getItem(row.id).name+' +'+row.quantity).join(' • '),'victory');
   const spookyCoins=window.SpookySystem.recordKill(battle,victim);
@@ -5917,7 +5924,7 @@ document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
 });
 
 document.addEventListener("keydown", event => {
-  if(window.AutoChessView?.active||window.SailingSea?.active)return;
+  if(window.AutoChessView?.active||window.SailingSea?.active||window.ChristmasView?.active||window.WinterCapsule?.active)return;
   if (event.key !== "Escape") return;
   closeVariantMenu();
   if (isBattleMatchActive()) {
@@ -6255,7 +6262,7 @@ function cloudProgressSummary(){
 }
 window.CloudSaveSystem.configure({
   open:openModal,storageKeys:getGameSaveKeys,summary:cloudProgressSummary,
-  canRestore:()=>!isAutoRolling&&!window.PenaltyView?.active&&!isBattleMatchActive()&&!isSimulationActive()&&!window.PortalsSystem?.active&&!window.InfinitySystem?.active&&!isImportingSave,
+  canRestore:()=>!window.ChristmasView?.inGame&&!window.WinterCapsule?.active&&!isAutoRolling&&!window.PenaltyView?.active&&!isBattleMatchActive()&&!isSimulationActive()&&!window.PortalsSystem?.active&&!window.InfinitySystem?.active&&!isImportingSave,
   canSnapshot:()=>!window.PortalsSystem.blocked&&!window.ShopBulkSystem.blocked&&!window.InfinitySystem.blocked&&!isSimulationActive()&&!isImportingSave&&!window.ExpFoodSystem.blocked&&!window.EquipmentSystem.blocked&&window.EvolutionSystem.flush(),
   mainKey:STORAGE_KEY,
   capture:()=>({bundle:buildCloudSaveBundle(),summary:cloudProgressSummary()}),
@@ -6295,7 +6302,7 @@ window.InfinitySystem.configure({
   onEnter:()=>{clearAutoContinueBattleTimer();clearCooldownExpiryTimer();els.battleModal?.classList.add('hidden');},
   onExit:()=>{els.battleModal?.classList.remove('hidden');document.body.classList.add('modal-open');window.BattleWeatherHud?.render();window.CloudSaveSystem.afterActivity();resumeGameRuntime();if(isAutoRolling&&!isCooldownActive)attemptAutoRoll();},
   isWeatherActive,addWeather:addCombatWeather,
-  prepare:battle=>{battle.questContext=window.QuestSystem.battleContext(battle,getActiveWeatherDefinitions().map(w=>w.id));},
+  prepare:battle=>{window.ChristmasEvent.startCombat(battle);battle.questContext=window.QuestSystem.battleContext(battle,getActiveWeatherDefinitions().map(w=>w.id));},
   onUnitDefeated:recordQuestEnemyDefeat,onTakedown:recordStatTakedown,
   onReward:()=>{saveState();updateStats();},
   onEnd:battle=>{if(battle.playerTeam.some(u=>u.hp>0&&!u.defeated))return;battle.questResultWon=false;battle.outcome='defeat';recordQuestBattleCompletion(battle);saveState();}
@@ -6380,8 +6387,9 @@ function jumpFromUpdateLogs(destination){
   const el=id=>document.getElementById(id);
   const click=id=>{const button=el(id);if(!button||button.disabled)return false;button.click();return true;};
   const show=id=>{openModal(id);const node=el(id);if(!node||node.classList.contains('hidden'))return false;node.querySelector('.modal-close')?.focus();return true;};
-  const buttons={craft:'craftingOpenButton',quests:'questOpenButton',index:'collectionButton',autochess:'hubChessButton',ball:'hubBallButton',sailing:'hubSailingButton',summon:'hubSummonButton'};
+  const buttons={winter:'hubChristmasButton',craft:'craftingOpenButton',quests:'questOpenButton',index:'collectionButton',autochess:'hubChessButton',ball:'hubBallButton',sailing:'hubSailingButton',summon:'hubSummonButton'};
   if(Object.hasOwn(buttons,destination))return click(buttons[destination]);
+  if(destination==='winter-shop')return window.ChristmasView.openShop();
   if(destination==='achievements')return show('achievementModal');
   if(destination==='inventory')return show('inventoryModal');
   if(destination==='hextech')return window.HextechSystem.open();
@@ -6521,7 +6529,7 @@ function prepareBallMatch(mode,slots){
     onDefeat:(victim,source)=>{if(!defeats.some(d=>d.victim===victim))defeats.push({victim,source});},
     onTakedown:(battle,victim,source)=>{const credit=window.StatPotential.creditOriginal(battle,source,victim);if(credit)worthiness[credit.id]=(worthiness[credit.id]||0)+1;}};
 }
-function settleBallMatch(fight,mode){
+function settleBallMatch(fight,mode,playedSeconds){
   if(settledBallMatches.has(fight))return settledBallMatches.get(fight);
   const pending=ballMatchContext,out=fight.outcome();
   if(!pending||!fight.done||fight!==window.BallArena.fight||pending.context.mode!==mode.id||!pending.context.playerTeam.every((u,i)=>fight.originalPlayer[i]===u))throw Error('This match is not ready for rewards.');
@@ -6545,6 +6553,8 @@ function settleBallMatch(fight,mode){
       if(key.quantity)log('Shibuya Raid Key +'+key.quantity+'.','victory');
       recordQuestBattleCompletion(context,log);
     }
+    const originalKills=pending.defeats.filter(({victim,source})=>fight.originalEnemy.includes(victim)&&fight.battle.playerTeam.includes(source)).length;
+    rewards.candy=window.ChristmasEvent.settleCombat(fight,playedSeconds??fight.time,Math.max(originalKills,fight.originalEnemy.filter(u=>u.defeated).length),{stream:'winter_ball',id:pending.receipt});
     if(!window.InventorySystem.creditWorthiness(pending.worthiness))log('Worthiness could not be saved.','status');
     if(!saveState())throw Error('Account progress could not be saved.');
     updateStats();renderPotionInventory();window.CloudSaveSystem?.markDirty();return rewards;
@@ -6593,6 +6603,7 @@ function grantGodValleyCards(plan){
   return true;
 }
 function refreshGodValley(){
+  if(window.ChristmasView?.active||window.WinterCapsule?.active)window.ChristmasView.changed();
   collectionNeedsRefresh=true;refreshAchievements(false);renderCollection();
   renderAvailableCards();renderPotionInventory();updateStats();if(previewSelection)renderPreview();
 }
@@ -6604,6 +6615,21 @@ window.GodValleyRewards.configure({
   grant:grantGodValleyCards,changed:refreshGodValley
 });
 window.InstantPack.configure({changed:renderPotionInventory});
+window.ChristmasEvent.configure({
+  canCredit:()=>!isImportingSave&&!saveTransferBusy&&!isSimulationActive(),
+  canSpend:()=>canEvolveNow()&&!window.ChristmasView.inGame&&!window.SailingSea.active&&!window.AutoChessView.active&&!window.BallArena.active&&!window.WinterCapsule.active,
+  receipts:()=>state.achievementRewardReceipts,changed:()=>window.ChristmasView.changed()
+});
+window.ChristmasView.configure({
+  canOpen:()=>canOpenUpdateLogs()&&canPlayPenalty(),
+  canStart:()=>canEvolveNow(),
+  canOpenChild:()=>canEvolveNow(),
+  cards:()=>ALL_CARDS.filter(c=>isCardOwned(c.id)),
+  onPlay(){clearAutoContinueBattleTimer();clearCooldownExpiryTimer();},
+  onLeave(){resumeGameRuntime();if(isAutoRolling&&!isCooldownActive)attemptAutoRoll();},
+  openAchievements(){const filter=document.getElementById('achievementCategory');if(filter)filter.value='winter';openModal('achievementModal');},
+  onAward(){renderPotionInventory();refreshAchievements();updateStats();}
+});
 if(window.InventorySystem.hasGodValleyReceipt)window.GameStartup.ready(()=>{
   const result=window.GodValleyRewards.recover();
   if(!result.ok)window.ShopBulkSystem.notify(result.message);

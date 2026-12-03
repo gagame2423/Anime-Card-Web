@@ -42,21 +42,18 @@
       addLayer(unit,unit.hp*.30,(bs.turnCount||0)+3);
     }
     function shuffle(bs,unit) {
-      if(api.positionLocked?.(bs,unit))return false;
-      const lineup=api.enemyTeam(bs,unit),positions=[],living=[];
-      lineup.forEach((enemy,index)=>{if(alive(enemy)){positions.push(index);living.push(enemy);}});
-      for(let index=living.length-1;index>0;index--){const other=Math.min(index,Math.floor(random()*(index+1)));[living[index],living[other]]=[living[other],living[index]];}
-      positions.forEach((position,index)=>{lineup[position]=living[index];});
-      const key=lineup===bs.playerTeam?'playerIndex':'enemyIndex';
-      bs[key]=Math.max(0,lineup.findIndex(alive));api.indices(bs);return true;
+      return api.changeEnemyTeamOrder(bs,unit,living=>{
+        for(let i=living.length-1;i>0;i--){const j=Math.min(i,Math.floor(random()*(i+1)));[living[i],living[j]]=[living[j],living[i]];}
+        return living;
+      },'Spirit Wind Grimoire');
     }
     function afterAttack(bs,unit,target,outcome,options={}) {
       const key=id(unit);
       if(!alive(unit)||outcome?.skipped||options.isCounter)return;
       if(key===SPIRIT && random()<potentialRate(unit,.26)){
-        const shuffled=shuffle(bs,unit);
+        shuffle(bs,unit);
         for(const enemy of [...enemies(bs,unit)])api.hit(bs,unit,enemy,atk(unit)*.48,{yunoSkill:true});
-        log('[PASSIVE] Spirit Wind Grimoire: '+(shuffled?'shuffle +':'Float Fruit blocked the shuffle;')+' 48% ATK wave.','passive');
+        log('[PASSIVE] Spirit Wind Grimoire struck the opposing team for 48% ATK.','passive');
       }
       if(key===DEMONIC && random()<potentialRate(unit,.44)){
         let offset=outcome?.hit&&outcome.damage>0?1:0;

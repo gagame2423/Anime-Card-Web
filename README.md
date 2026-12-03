@@ -1,78 +1,75 @@
-# Update 36 — God Valley
-
-**Hotfix ảnh Instant Pack:** Sau khi cài Update 36, giải nén ZIP hotfix vào thư mục chứa `index.html`, chép đè các tệp rồi nhấn **Ctrl + F5**. Cả ba gói dùng chung `assets/items/instantpack.png` trong kho, hoạt ảnh mở gói và phần thưởng rương. Nếu đã giải nén bản đầu, bạn có thể xóa ảnh Instant Pack bị đặt nhầm trong thư mục `assets/item/`. Không cần chỉnh bản lưu.
+# Update 37 — Winter Wonderland
 
 ## Cài đặt
 
-1. Sao lưu thư mục game và chọn **Copy Backup Code** trong **Cloud Account** nếu muốn giữ thêm một bản lưu tiến độ.
-2. Giải nén bản vá vào thư mục đang chạy **Update 35.7** (thư mục chứa `index.html`). Giữ đúng đường dẫn con khi chép đè. Khởi động lại trình phục vụ nếu đang chạy bản phát triển.
-3. Tải lại trang bằng **Ctrl + F5**. Với Auto Chess Online, Portal Co-op hoặc PvP, cả hai máy cần dùng Update 36 trước khi tạo phòng mới.
-4. Không cần sửa `firestore.rules`, xóa dữ liệu trình duyệt hay tạo tài khoản mới. Bản lưu cũ vẫn đọc được. Artifact, số lượng vật phẩm mới và các lượt mở đã ghi nhận đi cùng bản lưu cục bộ, lưu đám mây nén và mã sao lưu.
+1. Cài **Update 36: God Valley** và bản sửa đường dẫn Instant Pack trước. Sao lưu thư mục game.
+2. Giải nén ZIP Update 37 vào thư mục chứa `index.html` và chép đè các tệp. Hai ảnh đính kèm đã đặt sẵn ở `assets/items/candycane.png` và `assets/items/wintercapsule.png`.
+3. Tải lại bằng **Ctrl + F5**. Nếu chơi Auto Chess mời bạn, Portal tổ đội hoặc PvP, mọi người cần chạy cùng Update 37 trước khi vào phòng. Không cần sửa Firestore Rules hoặc đổi mã sao lưu. Kho, thành tích và tiền mùa đông đi cùng bản lưu trên máy, bản lưu đám mây nén và mã sao lưu hiện có; chuyến Sailing Sea vẫn được quản lý riêng.
 
-## Kho đồ và trang bị
+## Mùa Giáng sinh và Candy Cane
 
-- **Stat Cube** và **Perfect Stat Cube** dùng ô vật phẩm tối tiêu chuẩn trong Storage. Ảnh PNG trong suốt giữ nguyên, không còn lớp khung tím ở lưới và khung xem trước.
-- **Artifacts** có tab riêng trong Storage. Trong **Card Details → Equip**, hai tab **Relic** và **Artifact** dùng chung lưới biểu tượng: món phù hợp sáng lên, món không phù hợp mờ đi. Bấm một lần để xem món; bấm đúp hoặc bấm **Equip** trong khung xem để trang bị. **Remove** tháo món đang gắn. Artifact có ô riêng với Relic; cả hai dùng chung theo loài thẻ gốc trên mọi bản sao và Mutation. Trong trận, mở khung kiểm tra trang bị để đọc chỉ số đã roll của Artifact.
-- **Genkotsu Meteor** chỉ dành cho **Prime Garp**. Mỗi lần rơi, món đồ roll cố định ba số: 50–100% ATK, 30–50% tỉ lệ chí mạng và chu kỳ 7–12 đòn. Giao diện hiển thị số đã roll. Điểm chất lượng lấy trung bình ba chỉ số đã quy về cùng thang điểm, trong đó chu kỳ ngắn tốt hơn. Trên thang 1–30, grade chuyển từ **D** sang **C**, **B**, **A** tại 12,6; 21,3; 27,1. Grade A cần nhiều chỉ số tốt cùng lúc. Artifact không có rarity và không rơi trong Auto Chess.
-- Khi vào trận, Prime Garp nhận đúng ATK và tỉ lệ chí mạng ghi trên Artifact trong **5 lượt**. **Galaxy Impact** lặp theo chu kỳ đã roll, vô hiệu nội tại địch **5 lượt**; Stun gốc vẫn **3 lượt**. Đánh mục tiêu mang hệ **Pirate** được thêm **50% sát thương**. Đòn theo sau không đẩy nhanh bộ đếm chu kỳ. Auto Chess, Sailing Sea và PvP chuẩn hóa tiếp tục cân bằng trang bị riêng của chế độ; Artifact tài khoản dùng ở các trận dùng đội hình sở hữu, bao gồm Standard Battle, Portal và Ball vs Ball.
+Sự kiện tự mở **1–31 tháng 12, theo giờ Việt Nam (UTC+7)**. Vào **Winter Wonderland** trên thanh chế độ để mở **Winter Lodge**. Mỗi đầu giờ, hệ thống chọn một trò theo lịch giả ngẫu nhiên chung; cả năm trò xuất hiện trong mỗi nhóm năm giờ. Bộ đếm chỉ thời gian tới lượt đổi tiếp theo. Trò của lượt đang chơi không bị đổi giữa chừng. Chọn một **Christmas Agent** đã sở hữu trước mỗi lượt. Perk dùng hệ và nhóm của thẻ; hai nhóm cùng mở một perk không nhân đôi perk. Không mất chìa khóa hoặc bất kỳ vé vào cửa nào.
 
-## Instant Pack và Treasure Chest
+- **Chơi chủ động:** Candy Cane đến từ những gì người chơi làm được: số nhà đã giao đủ quà, quãng đường và vật nhặt trên dốc, địch và đợt đã hạ, đơn hoàn thành hoặc quà rơi trúng ống khói. Mục tiêu cân bằng là khoảng **60–90 Candy Cane/phút**; chuỗi tốt có thể vượt mức này, và không có trần phần thưởng theo lượt. Dùng **End Run** để chốt số đã kiếm. Màn hình tóm tắt có **Retry Save** nếu bộ nhớ tạm thời không ghi được.
+- **Đánh thường / AFK:** Tính ngân sách xấp xỉ **50 Candy Cane/phút đánh thực tế** (1 Candy Cane cho mỗi 1,2 giây, phần lẻ được cộng dồn). Trận Arena, Tower, Time Trial có địch thật, Raid, Rift, Boss, Spooky và Infinity cộng vào ngân sách theo nhịp lượt và ghi thưởng khi hạ địch gốc. Portal cộng theo nhịp đã xác nhận; Ball vs Ball, Auto Chess đấu bot và trận lên tàu Sailing Sea trả theo thời gian trận khi có địch gốc bị hạ. Kết quả chỉ ghi một lần; bóng ma hỗ trợ, bản sao, đấu tập, thử mô phỏng và PvP với người thật không tạo thêm tiền mùa đông. Không tính thời gian chờ hoặc đứng ngoài trận. Drop Multiplier thường không nhân khoản này; chỉ bonus Candy Cane trong thành tích mùa đông áp dụng.
+- **Đếm lượt thành tích:** Silent Night phải thoát ít nhất một nhà sau khi giao đủ quà; Avalanche đạt 500 điểm; Blitz hạ ít nhất 6 địch hoặc vào đợt 2; Rush hoàn thành ít nhất một đơn; Sleigh giao trúng ít nhất một ống khói. Các mốc riêng như số nhà, địch, đơn và điểm cao vẫn ghi trong đúng trò. Tiến độ và phần thưởng có thể xem, nhận sau khi mùa đóng.
 
-**Instant Pack x5 / x10 / x25** là ba vật phẩm xếp chồng trong Storage. Bấm **Use** để thực hiện số lượt ghi trên gói: dùng chung pool, thời tiết, Luck, quy tắc Index và thuật toán Mutation của nút Roll, kể cả trường hợp lượt thường không ra thẻ. Tiền thưởng lượt roll, nhiệm vụ, EXP và thẻ trùng được xử lý như lượt Roll tương ứng. Không thêm nút Multi-Roll vào Summon.
+## Năm trò và cách điều khiển
 
-Gói phát sáng theo rarity cao nhất đã rút; bấm hoặc vuốt đường mép để xé gói, chờ tự mở hoặc bấm **Skip**. Kết quả xếp từ rarity cao xuống thấp, sau đó theo độ hiếm ghi trên thẻ. Cùng thẻ và cùng Mutation được gộp với số lượng ở góc ảnh. Bấm vào một thẻ để xem chi tiết. Kết quả đã được lưu trước khi diễn hiệu ứng; dừng hoạt ảnh hay tải lại không roll lại.
+| Trò | Cách chơi và điều khiển | Perk của thẻ |
+|---|---|---|
+| **Silent Night Delivery** | Đi trong nhà bằng **WASD / phím mũi tên** hoặc cần ảo. **Shift** hoặc **Sneak** đi êm. Chạy để lại dấu chân và sóng tiếng động. Vùng xanh và đồ đạc che đường nhìn; chạm sát lính gác vẫn có thể bị lộ. Mức Danger tăng làm lính thức, chạy nhanh và khóa thêm cửa; mức 5 khóa cả nhà. **1 Milk & Cookies** ném mồi theo hướng nhìn hoặc hướng chuột, **2 Sleep Bell** ru lính gần trong 7 giây, **3 Shadow Cloak** đi nhanh không tiếng trong 4 giây, **4 Deliver / Pick Lock** mở cửa hoặc giao quà. Trở về ống khói, tương tác để nhận thưởng rồi sang nhà tiếp theo. Dùng **5** để hạ gục từ sau lưng nếu thẻ có perk. | Mastermind/Cartoon/AntiHero giảm 25% tầm nhìn địch và nhìn thấy cây/chìa xuyên tường. Brutal/Villain có một lần Silent Takedown mỗi lượt. Unhuman nhanh thêm 40% trong bóng và chó không phát hiện. Hero/Supporter nhận thêm 25% Candy Cane mỗi lần thoát (52 cơ bản, 65 với perk). |
+| **Avalanche Surfer** | **A/D, ←/→** hoặc vuốt ngang đổi giữa ba làn. **W/↑/Space** hoặc vuốt lên để nhảy qua đá, khúc gỗ, ụ tuyết; **S/↓** hoặc vuốt xuống để trượt dưới cành cây và cổng băng. Né cầu tuyết bằng cách đổi làn. **Candy Magnet** kéo kẹo, **Rocket Sled** tăng tốc và miễn va chạm 5 giây, **Frost Shield** chặn một cú va. Quãng đường vẫn tăng theo tốc độ; không có điểm kết thúc cố định. | Cartoon/AntiHero nhảy thêm một lần trên không; Brutal/Titan phá miễn phí một chướng ngại; Supporter/Hero tăng 50% tầm nam châm và 20% kẹo nhặt; Electric tăng 15% hệ số tốc độ và điểm. |
+| **Snowball Blitz** | Di chuyển bằng **WASD / mũi tên** hoặc cần ảo. Giữ chuột/giữ chạm trên hồ để ném theo hướng ngắm, hoặc bật **Auto Fire** bằng **Space** hay nút. Rogue Snowmen, Gingerbread Berserkers và Ice Slimes tấn công theo đợt; mỗi đợt 5 có Krampus. Nhặt **Triple Spread Shot**, **Giant Explosive Snowball**, **Ice Barricade Wall** hoặc **Rapid Throw** khi địch rơi đồ. | Fire/Brutal gây sát thương lan, Electric/Swordsman ném nhanh hơn 40% và xuyên thêm một địch, Villain/Unhuman làm chậm 50%, Water/Holy hồi HP và khiên trong khoảng nghỉ giữa đợt. |
+| **North Pole Rush** | Xem đơn phía trên. Bấm/chạm vào thẻ đơn để chọn, rồi lấy đúng đồ chơi trên băng chuyền, bọc giấy đỏ/xanh/vàng, thắt Ribbon và đưa lên xe. **WASD / mũi tên**, cần ảo hoặc chạm bàn để đi; chạm bàn thực hiện thao tác khi đến nơi. **Space/Action** tương tác hoặc đá Grinch ở gần, **Shift/Dash** lướt, **Q/Discard** bỏ món đang cầm. Đơn trễ làm mất chuỗi; trượt năm đơn thì kết thúc. Đơn liên tiếp tăng tip theo combo không giới hạn. | Mastermind bọc sẵn giấy đúng khi lấy đồ chơi của đơn. Swordsman/Brutal hất Grinch chỉ bằng một va chạm hoặc lướt. Captain/Supporter tăng 30% thời gian đơn và 20% tip của chuỗi. |
+| **Sleigh Drop** | **W/S**, **↑/↓**, cần ảo hoặc nút **Rise/Descend** để chỉnh độ cao, né pháo hoa và khinh khí cầu. Xem hướng gió và thả bằng **Space/Drop Gift** hoặc chạm vào vùng trời. Quà mang quán tính, nên cần thả trước khi tới ống khói. Bỏ lỡ làm đứt chuỗi. **E/Gift Barrage** bắn chùm nếu có perk. | Mastermind xem đường bay chấm; Pirate thả ba quà theo góc khác nhau, hồi sau 4 giây; Hero/Holy nới miệng ống khói và kéo nhẹ quà khi rơi tới gần. |
 
-**Treasure Chest** kiếm được trong Sailing Sea nay mở được từ Storage. Một rương cấp **5 phần thưởng độc lập**, có thể trùng. Tỉ lệ sau đây là xác suất **mỗi ô**, bằng trọng số của dòng chia cho **186,23**, rồi nhân 100. Mỗi ô luôn cấp một phần thưởng. Thẻ từ rương dùng hệ thống Mutation bình thường, nhưng không tính vào số lượt Summon. Có thể mở **Loot odds per slot** trong giao diện rương để xem tỉ lệ và bấm phần thưởng đã nhận để kiểm tra chi tiết.
+Các trò đều có hướng dẫn trước khi bắt đầu, điều khiển cảm ứng, nút **Pause** và khung Canvas thích ứng màn hình. Khi chuyển tab trong lúc chơi, game tạm dừng và cần bấm **Resume**. Âm thanh dùng SoundManager hiện có; không cần cài thêm tệp MP3.
 
-| Phần thưởng | Trọng số | Xấp xỉ mỗi ô |
-|---|---:|---:|
-| Figarland Garling | 0,01 | 0,00537% |
-| GolD Roger | 0,015 | 0,00805% |
-| Charlotte Linlin | 0,025 | 0,01342% |
-| Rock Xebec | 0,03 | 0,01611% |
-| Bisento | 0,05 | 0,02685% |
-| Genkotsu Meteor | 0,1 | 0,05370% |
-| Shiki | 1 | 0,53697% |
-| Instant Pack x25 | 5 | 2,68485% |
-| Instant Pack x10 | 25 | 13,42426% |
-| Instant Pack x5 | 50 | 26,84852% |
-| Stat Cube ×3–10 | 60 | 32,21822% |
-| Perfect Stat Cube ×2–5 | 45 | 24,16367% |
+## Tám thành tích
 
-## Bảy thẻ Secret và Bisento
+Chọn bộ lọc **Winter Wonderland** trong **Achievements**. Bấm **Claim** để nhận bonus vĩnh viễn cho tài khoản. Không có bonus ATK, HP, Passive Power hoặc chỉ số chiến đấu trực tiếp.
 
-Năm thẻ có trong bảng rương không xuất hiện trong lượt Summon thường. **The Lich** chỉ có trong lượt Roll khi thời tiết **Reaper** đang hoạt động. **Prime WhiteBeard** chỉ tiến hóa từ **Whitebeard Lv. 100 + 1 Bisento**. Dùng **Evolve** trong Card Details; kết quả Lv. 1 giữ Mutation. Trong giao diện xem vật phẩm rơi, Bisento hiển thị công thức tiến hóa.
+| Thành tích | Điều kiện | Thưởng |
+|---|---|---|
+| Holiday All-Rounder | Hoàn thành đủ cả 5 trò ít nhất một lần | +1,0 Luck |
+| Silent Santa | Thoát thành công 50 nhà | +10% EXP Multiplier |
+| Avalanche Legend | Đạt 50.000 điểm trong một lượt | +8% Roll Speed |
+| Snowball Champion | Hạ 1.500 địch **hoặc** 30 Krampus | +10% Item Drop Multiplier |
+| Master Toymaker | Hoàn thành 500 đơn | +10% Item Drop Multiplier |
+| Chimney Sniper | Đạt chuỗi 25 ống khói liên tiếp | +0,75 Luck |
+| Candy Cane Tycoon | Kiếm 100.000 Candy Cane tích lũy; tiêu không trừ thành tích | +15% Candy Cane Gain và +10% vào hệ số VNĐ |
+| Spirit of December | Hoàn thành tổng cộng 500 lượt chơi hợp lệ | +1,5 Luck |
 
-| Thẻ | Nội tại và cách xử lý tình huống đặc biệt |
+## Winter Shop và Winter Capsule
+
+Mở **Winter Shop** trong Lodge hoặc từ **Shop** trên thanh chính. Số dư còn lại dùng được sau mùa. **Winter Capsule** có giá thử **120 Candy Cane**. Từ **Storage → Items** hoặc từ shop, mở capsule để xem cảnh rạn băng, tuyết xoáy và cực quang. Sau khi lộ quà, **Open Again (x1)** hoặc **Open x5** mở lượt tiếp theo ngay trong cùng hộp thoại. Xem số capsule còn lại, mở chi tiết phần thưởng hoặc bấm **Close**. **Skip** chỉ bỏ hoạt ảnh; vật phẩm và phần trừ capsule đã ghi trước khi chạy hoạt ảnh.
+
+`WINTER_SHOP_CATALOG` và `WINTER_CAPSULE_POOL` đều nằm trong **`christmas_event.js`**. Giá và trọng số là cấu hình tạm để thử nghiệm, không phải bảng thưởng cuối. Một capsule cấp một dòng quà; x5 roll độc lập năm lần. Bảng **Reward odds** đọc trực tiếp từ cấu hình. Pool hỗ trợ vật phẩm có số lượng hoặc ID thẻ có Mutation thường. Hóa đơn đã thanh toán được khôi phục nếu tải lại trước khi hoàn tất phát quà.
+
+## Báo cáo kiểm tra nội tại
+
+| Nội tại | Thay đổi và tình huống đối chiếu |
 |---|---|
-| **The Lich** | **Doom Aura** miễn nhiễm điều khiển tâm trí, có thể gây Poison và tạo bản sao khi hạ địch Unhuman. Bản sao dùng nội tại gốc và 66% chỉ số gốc khi vào trận; hỗ trợ tối đa ba bản sao Doom Echo cùng lúc. **Inevitability** kiểm tra vị trí cuối của đội còn sống. Đồng đội được hồi sinh với 66% chỉ số khởi đầu, hồi đầy lượng HP mới và chỉ nhận Doom Aura cơ bản; không thể được hồi sinh hoặc sao chép lần nữa. |
-| **Rock Xebec** | **Rock Pirate** cộng dồn hiệu ứng bảo vệ lên Xebec theo số đồng đội Pirate còn sống; mỗi đồng đội Pirate nhận một phần cộng của mình. Đòn thứ ba chọn tối đa hai mục tiêu và xuyên khiên; sát thương cộng thêm vào HP vẫn đi qua giảm sát thương. Đòn thứ mười làm choáng toàn đội địch một lần mỗi trận. |
-| **GolD Roger** | **Pirate King** cộng sát thương theo chuỗi đòn trúng cùng một mục tiêu; đổi mục tiêu bắt đầu chuỗi mới. Cửa sổ né kết thúc khi thực hiện đòn thứ 10; miễn Stun có hiệu lực sau đòn đó. Phá khiên tạo một đòn theo sau 70% ATK, không lặp lại chính nó. |
-| **Prime WhiteBeard** | **World Shattered** bổ sung vụ nổ vào mỗi đòn thứ ba; vụ nổ phá khiên và đánh HP. Mỗi đòn thứ năm thay đòn chính bằng cú đánh 120% ATK và xóa buff của mục tiêu. Nếu hai mốc trùng nhau thì cả hai kích hoạt. Aura từ một thẻ còn sống vẫn áp dụng theo nguồn của nó. |
-| **Charlotte Linlin** | **Soul Fruit** dùng một FSoul để sống sót rồi hồi máu; Bleed vẫn chặn phần hồi máu. Mỗi lần sống sót đổi Homie. Mushroom dựa trên sát thương HP thực nhận, không tự lặp từ sát thương theo lượt hoặc phản đòn. Ghost dùng nội tại gốc đủ điều kiện sao chép của kẻ địch gần nhất do Linlin hạ; Homie mới bỏ bản sao cũ. |
-| **Shiki** | **Float Fruit** chuyển địch mạnh nhất (theo HP khởi đầu + 2 × ATK) ra sau và chặn việc đối thủ cưỡng ép đổi vị trí phe Shiki. Di chuyển chủ động vẫn được phép. Trong Ball vs Ball, đổi vị trí các quả cầu tương ứng tại thời điểm hiệu ứng vào trận kích hoạt. |
-| **Figarland Garling** | **Celestial Dragon** cộng ATK riêng từng đòn (tối đa +100% trước các nguồn cộng khác). Aura ATK/máu tối đa chỉ buff đồng đội khác; miễn trạng thái 5 lượt khi đồng đội ngã xuống bảo vệ cả Garling. Miễn trạng thái chặn hiệu ứng xấu mới, không xóa hiệu ứng đã có. Đòn đánh bào 25% lượng khiên hiện có thay vì lấy phần trăm máu. |
+| **Shiki — Float Fruit** | Frieza trước đây thay thẳng mảng đội địch. Giờ Frieza, Yuno Spirit và Float Fruit của đối phương đi qua cùng một kiểm tra trước khi đổi thứ tự hoặc ô chiến đấu. Nhận cả Float Fruit gốc và bản sao đang có hiệu lực, kể cả trước lượt vào sân của Shiki. Nếu chặn, Battle Log ghi tên người giữ Float Fruit và tên người bị chặn. Golden Frieza chỉ nhắm mục tiêu yếu nhất; Marco, người tự đổi vị trí, các đòn chuyển hướng và chuyển động vật lý không phải ép xếp lại đội hình của địch. |
+| **The Lich — Doom Aura** | Theo dõi chung các trường Hypnosis/Hypothesis của Emmu, Pennywise, Hanami, Diane, Gowther và Akatsuki; không ghi proc thành công giả khi Deadlights bị chặn. Inevitability kiểm tra đồng đội đứng cuối còn sống (hàng sau thật trong chiến thuật). Đồng đội trở lại với Doom Aura cơ bản; lượt tử vong kế tiếp không được hồi hoặc dùng làm nguồn bản sao. |
+| **Rock Xebec — Rock Pirate** | Kiểm tra lại aura Pirate khi vào sân, hồi sinh hoặc rời đội; không giữ phần HP/giảm sát thương từ Pirate đã ngã. Đòn thứ ba và phần xuyên khiên vẫn tác động lên HP theo đúng luật. Stun đòn 10 không qua được miễn Stun của Roger. |
+| **GolD Roger — Pirate King** | Bộ cộng sát thương giữ đúng mục tiêu liên tiếp và reset khi đổi mục tiêu. Miễn Stun có hiệu lực sau đòn 10; cửa sổ né kết thúc ở mốc đó. Đòn theo sau đăng ký vào thời điểm vỡ khiên, nên phản ứng như Snail của Weather Shield không hủy đòn đã kích hoạt; trạng thái đó vẫn áp dụng cho các đòn sau. Không lặp vô hạn. |
+| **Prime WhiteBeard — World Shattered** | Đòn 3 phá lớp khiên đã trúng. Đòn 5 kiểm tra né thật, sau đó xóa buff đúng lúc chạm đòn, kể cả khi buff bất tử trước đây được tính như né 100%. Xóa chỉ số/buff có được và các lớp khiên, không đặt lại bộ đếm hay xóa trang bị và chỉ số gốc. |
+| **Charlotte Linlin — Soul Fruit** | FSoul được xử lý trước nhánh chết do Burn/Bleed/Poison, ngoài nhánh trúng đòn. Bleed vẫn chặn hồi HP. Tree, Mushroom, Flower và Ghost thay thế nhau; khi rời Ghost, hiệu ứng của bản sao cũ hết. Ghost lấy nội tại gốc hợp lệ của địch gần nhất do Linlin hạ. |
+| **Figarland Garling — Celestial Dragon** | Dùng cơ chế tiêu hao khiên chung cho khiên thường, lớp của Yuno và các khiên có cơ chế vỡ. Khiên thời tiết/nước hiển thị lượng thực còn lại. Ward chặn hiệu ứng xấu mới và ghi trực tiếp từ nội tại cũ; không xóa hiệu ứng đã có. Hết đúng năm lượt. |
+| **Genkotsu Meteor** | Kiểm tra số ATK/Crit đã roll, 5 lượt buff, 3 lượt Stun và 5 lượt khóa nội tại, chu kỳ lặp đã roll và bonus đánh Pirate. Không mở lại buff khi đổi wave Infinity. Auto Chess/Sailing Sea dùng bộ trang bị của chế độ; Artifact trong kho vẫn chỉ gắn được cho Prime Garp ở đội dùng trang bị tài khoản. |
 
-Các nội tại mới chạy trong bộ máy dùng chung cho Standard Battle, Infinity, Auto Chess, Ball vs Ball và Sailing Sea. Khi chế độ dùng chỉ số tài khoản, **Passive Power** điều chỉnh tỉ lệ và cường độ phù hợp; số lượt, mốc đòn, chi phí và giới hạn cứng không đổi. **Card Index → nút +** cạnh nội tại ghi giá trị đã tăng/giảm trong ngoặc bên cạnh số gốc, tô theo màu grade Passive Power. Battle Log và khung chỉ số trong trận theo dõi các mốc, buff, trạng thái và biến đổi của bộ thẻ mới. **Update Logs** có mục **Update 36: God Valley**.
+## Tệp và lệnh thử
 
-## Tệp và ảnh
-
-- Thêm `artifacts.js`, `god_valley_passives.js`, `god_valley_rewards.js`, `instant_pack.js`, `passive_scaling.js`, `god_valley.css` và ảnh đính kèm `assets/items/instantpack.png`.
-- Ảnh cần chép thêm khi có: `assets/artifact/genkotsumeteor.png`, `assets/items/bisento.png` và các ảnh trong `assets/cards/`: `thelich.png`, `rockxebec.png`, `goldroger.png`, `primewhitebeard.png`, `charlottelinlin.png`, `shiki.png`, `figarlandgarling.png`. Nếu chưa có, giao diện món đồ và phần thưởng dùng hình thay thế. Treasure Chest dùng lại ảnh và âm thanh của phiên bản trước; không cần thêm MP3.
-- Tích hợp kho đồ, lưu và đồ họa: `app.js`, `index.html`, `inventory.js`, `storage.js`, `cloud_save_codec.js`, `card_details.js`, `relic_ui.js`, `reward_preview.js`, `chest_opening.js`, `stat_potential.css`, `game_audio_hooks.js`, `update_logs.js`.
-- Dữ liệu và chế độ: `cards.js`, `category.js`, `evolution.js`, `passives.js`, `companions.js`, `akatsuki_passives.js`, `yuno.js`, `autochess_combat.js`, `autochess_online.js`, `autochess_view.js`, `ball_combat.js`, `ball_view.js`, `portal_rules.js`, `portals.js`, `portals_party.js`, `pvp_combat.js`, `recommend_team.js`.
-
-## Kiểm tra nhanh bằng console
-
-Mở **F12 → Console** khi không ở trong trận. Nên dùng tài khoản thử vì các lệnh cấp đồ ghi vào tiến độ hiện tại.
+- **Tệp mới:** `christmas_event.js` (lịch, kinh tế, cấu hình shop/loot); `christmas_minigames.js` (danh mục và Canvas dùng chung), `christmas_stealth.js`, `christmas_arcade.js`, `christmas_workshop.js` (năm trò); `christmas_view.js`, `christmas_capsule.js`, `christmas.css` (giao diện, điều khiển, hoạt ảnh); hai PNG trong `assets/items/`. Nếu thiếu ảnh, kho và giao diện mùa đông có biểu tượng SVG thay thế.
+- Các tệp còn lại trong ZIP kết nối Inventory, Achievements, giao diện Arena, các chế độ, Cloud Save, SoundManager, Update Logs và luật nội tại. Không cần thay nội dung thẻ cũ hoặc tải lại toàn bộ thư mục assets.
 
 ```js
-window.giveTreasureChests(5);
-window.giveInstantPacks(5, 3);
-window.giveInstantPacks(10, 3);
-window.giveInstantPacks(25, 3);
-window.giveGenkotsuMeteor();
-window.InventorySystem.grant('bisento', 1);
-window.giveStatCubes(100, 100);
-window.previewTreasureChestAnimation(); // Chỉ xem hoạt ảnh, không dùng rương, không cấp quà.
+window.FORCE_CHRISTMAS_EVENT = true;  // Mở sự kiện ngoài tháng 12, trên tab hiện tại.
+window.setChristmasMinigame(0);     // 0 Silent Night; 1 Avalanche; 2 Blitz; 3 Rush; 4 Sleigh.
+window.setChristmasMinigame('snowball-blitz'); // Hoặc dùng ID trò.
+window.giveCandyCanes(1000);        // Cấp tiền thử; không tăng Candy Cane Tycoon.
+window.setChristmasMinigame('auto'); // Trở về lịch tự động.
+window.FORCE_CHRISTMAS_EVENT = false;
 ```

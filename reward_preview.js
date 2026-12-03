@@ -83,6 +83,7 @@
  function autochess(){const table=host.AutoChessSystem.PLACEMENT_REWARDS,span=i=>rangeText({min:Math.min(...table.map(r=>r[i])),max:Math.max(...table.map(r=>r[i]))});return [currency('vnd',1,span(0)+' base','By rank · money multiplier'),item('star_orb',1,span(1)+' base','By rank · Drop Multiplier'),{...item('gems',null,span(2),'By rank · Online match doubles Gems'),badge:'BY RANK'}, {...currency('elo',null,'By rank','Ranked: positive Online Elo gains ×3'),badge:'BY RANK'}];}
  const rarity=value=>({common:'#a8b8c7',uncommon:'#68d6c2',rare:'#73b4ff',epic:'#b99bff',legendary:'#e8bc70',mythic:'#f08aab',secret:'#fff0be'})[String(value).toLowerCase()]||'#a8b8c7';
  function art(d,cls=''){
+  if(host.ChristmasEvent?.ITEMS.some(item=>item.id===d.id))return '<span class="reward-art '+cls+'">'+host.ChristmasView.icon(d.id)+'</span>';
   const potion=I().POTIONS[d.id],fallback=potion?'<i class="potion-bottle'+(I().SUPER_BASE[d.id]?' is-super':'')+'" data-potion-stat="'+esc(potion.stat)+'"></i>':esc(d.icon||'◆');
   return '<span class="reward-art '+cls+'"><span class="reward-art-fallback"'+(d.image?' hidden':'')+'>'+fallback+'</span>'+(d.image?'<img src="'+esc(d.image)+'" alt="" loading="lazy" decoding="async">':'')+'</span>';
  }

@@ -2,7 +2,7 @@
 (function(host){
  'use strict';
  const U=host.OnlineUtils,R=host.PortalRules,P=()=>host.PortalsSystem,V=()=>host.PortalCombatView;
- const PROTOCOL='acr-portals-v4',CONNECT=U.PEER_CONNECT_TIMEOUT_MS;
+ const PROTOCOL='acr-portals-v5',CONNECT=U.PEER_CONNECT_TIMEOUT_MS;
  let peer=null,connections=new Map(),role='',room='',size=2,members=[],portal=null,localId='',phase='idle',revision=0,generation=0,signature='',queue=Promise.resolve(),attemptTimer=null,turnTimer=null,watchdog=null,ackTimer=null,pending=new Set(),hash='',seq=0,lastTurn=0,runId='',seed=0,busy=false;
  const name=value=>String(value||'Player').replace(/[\u0000-\u001f]/g,'').slice(0,40);
  const isHost=()=>role==='host';
@@ -62,7 +62,7 @@
   if(m.type==='init_ack'){if(!isHost()||phase!=='starting'||m.id!==runId||m.hash!==hash)throw Error('Portal initial state mismatch.');pending.delete(c.portalMemberId);if(!pending.size){host.clearTimeout(ackTimer);phase='combat';broadcast('go',{id:runId,turnMs:R.turnMs()});schedule();}return;}
   if(m.type==='go'){if(isHost()||phase!=='starting'||m.id!==runId||![1000,2000].includes(m.turnMs))throw Error('Invalid Portal clock.');phase='combat';V().setTiming(m.turnMs);V().battle.nextTurnAt=Date.now()+V().turnMs;return;}
   if(m.type==='turn'){
-   if(isHost()||phase!=='combat'||m.id!==runId||m.seq!==seq+1||![1000,2000].includes(m.turnMs))throw Error('Portal turn sequence mismatch.');seq=m.seq;V().step();const digest=await U.hash(V().combat.digest());if(digest!==m.hash)throw Error('Party combat diverged. Attempt stopped without rewards.');hash=digest;V().setTiming(m.turnMs);V().battle.nextTurnAt=Date.now()+V().turnMs;send(c,'turn_ack',{id:runId,seq,hash});return;
+   if(isHost()||phase!=='combat'||m.id!==runId||m.seq!==seq+1||![1000,2000].includes(m.turnMs))throw Error('Portal turn sequence mismatch.');seq=m.seq;V().setTiming(m.turnMs);V().step();const digest=await U.hash(V().combat.digest());if(digest!==m.hash)throw Error('Party combat diverged. Attempt stopped without rewards.');hash=digest;V().battle.nextTurnAt=Date.now()+V().turnMs;send(c,'turn_ack',{id:runId,seq,hash});return;
   }
   if(m.type==='turn_ack'){if(!isHost()||phase!=='combat'||m.id!==runId||m.seq!==seq||m.hash!==hash)throw Error('Party turn verification failed.');pending.delete(c.portalMemberId);if(!pending.size){host.clearTimeout(ackTimer);if(V().battle.finished)finishParty();else schedule();}return;}
   if(m.type==='result'){if(isHost()||phase!=='combat'||m.id!==runId||m.hash!==hash||!V().battle.finished||m.winner!==V().battle.portalWinner)throw Error('Unverified Party result.');finishLocal();return;}

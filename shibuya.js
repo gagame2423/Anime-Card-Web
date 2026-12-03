@@ -143,7 +143,7 @@
       api.indices(bs);
     }
     function hypnosisTarget(bs,u,fallback){const h=runtime(u).shibuyaHypnosis;return h?.turns>0&&random()<potentialRate(h?.source,.82)?pick(allies(bs,u,false))||fallback:fallback;}
-    function endTurn(bs,actor){if(!actor)return;const h=runtime(actor).shibuyaHypnosis;if(h&&h.applied!==bs.turnCount&&--h.turns<=0)delete runtime(actor).shibuyaHypnosis;}
+    function endTurn(bs,actor){if(!actor)return;const h=runtime(actor).shibuyaHypnosis;if(h&&h.applied!==bs.turnCount&&--h.turns<=0)runtime(actor).shibuyaHypnosis=null;}
     const reduction=u=>has(u,'haruta')&&state(u,'haruta').guarded?.10:0;
     const crit=u=>has(u,'choso')&&state(u,'choso').edge?{chance:.15,multiplier:.25}:{chance:0,multiplier:0};
     function badges(u){const out=[];if(has(u,'true-mahito')&&state(u,'true-mahito').trueForm)out.push({icon:'✦',label:'TRUE FORM',tone:'buff'});if(has(u,'jogo'))out.push({icon:'☄',label:'METEOR '+(state(u,'jogo').meteor||0),tone:'passive'});if(has(u,'sukuna-shibuya'))out.push({icon:'🔥',label:'FUGA '+(state(u,'sukuna-shibuya').fuga||0),tone:'passive'});if(u.shibuyaPuppet)out.push({icon:'♟',label:'PUPPET',tone:'buff'});return out;}

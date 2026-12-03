@@ -20,6 +20,12 @@
   const isCube=item=>Boolean(item&&Object.values(host.StatPotential?.CUBES||{}).some(cube=>cube.id===item.id));
   function visual(item){
     const root=make('div','storage-item-art'+(isTreasure(item)?' tc-item-art':'')),fallback=make('span','',item.name.split(/\s+/).map(s=>s[0]).slice(0,3).join(''));
+    const winter=host.ChristmasEvent;
+    if(winter.ITEMS.some(x=>x.id===item.id)){
+      root.innerHTML=host.ChristmasView.icon(item.id,item.name);
+      root.querySelector('img')?.addEventListener('error',e=>{e.target.hidden=true;},{once:true});
+      return root;
+    }
     const potion=host.InventorySystem.POTIONS[item.id];
     if(potion){fallback.className='potion-bottle'+(host.InventorySystem.SUPER_BASE[item.id]?' is-super':'');fallback.dataset.potionStat=potion.stat;fallback.textContent='';}
     root.append(fallback);
@@ -32,6 +38,8 @@
     if(equipment){result.push('Crafting: '+equipment.cards.map(r=>{const card=host.ALL_CARDS.find(c=>c.id===r.cardId);const names=r.mutationIds.map(id=>host.MUTATION_BY_ID[id]?.name||id);return '1x '+(card?.name||r.cardId)+' ['+(names.length?names.join(' + ')+(r.match==='contains'?'; Double Mutation allowed':' ; exact pair'):'Normal only, no Mutations')+']';}).join(' + ')+' + '+format(equipment.cost)+' VNĐ.');}
     if(item?.type==='relic'){result.push('Crafting → Relics: '+host.RelicSystem.describe(item.metadata.relic,item.metadata.binding));const r=item.metadata.relic,from=r.unique?'legendary':r.rarity==='legendary'?'rare':r.rarity==='rare'?'common':null,rule=host.RelicSystem.FUSION_RULES[from];if(rule)result.push(`Relic Fusion: ${rule.required} same-type ${from} copies → ${r.rarity}${r.unique?' Unique':''}; ${(rule.successRate*100).toFixed(0)}% success. Failure consumes all selected copies.`);}
     if(isTreasure(item))result.push('Sailing Sea: finish a voyage to earn placement chests. Rank 1: 12–15; 2–3: 7–9; 4–6: 4–6; 7–10: 2–3; 11–15: 1; 16–20: 0–1 (consolation after a full day or a victory). '+(host.TreasureChestOpening?.unlocked?'Open chests from Storage.':'Chest opening is coming soon.'));
+    if(id===host.ChristmasEvent.CANDY)result.push('Winter Wonderland · Seasonal combat drops and minigame scores. Spend Candy Canes at the Winter Shop.');
+    if(id===host.ChristmasEvent.CAPSULE)result.push('Winter Shop · View the live reward odds and open one or five capsules without leaving the reveal screen.');
     if(isCube(item))result.push('Test item. Spend it in More → Stat Potential; select an owned card first.');
     if(host.MaterialSystem.get(id))result.push(host.MaterialSystem.get(id).description);
     if(inventory.SUPER_BASE[id])result.push('Crafting: 10x '+inventory.getItem(inventory.SUPER_BASE[id]).name+' → 1x '+item.name+'; 0 VNĐ.');
@@ -97,11 +105,11 @@
     ui.info.disabled=fusion.active;
     const treasure=isTreasure(item),treasureUnlocked=treasure&&host.TreasureChestOpening?.unlocked;
     const pack=host.GodValleyRewards.pack(item.id), artifact=host.ArtifactSystem.get(item.id);
-    const relic=item.type==='relic',capsule=item.id===host.SpookySystem?.CAPSULE.id,portal=item.type==='portal'&&Boolean(host.PortalsSystem?.get(item.id));
+    const relic=item.type==='relic',winterCapsule=item.id===host.ChristmasEvent.CAPSULE,capsule=item.id===host.SpookySystem?.CAPSULE.id,portal=item.type==='portal'&&Boolean(host.PortalsSystem?.get(item.id));
     const status=capsule?capsuleResult:pack?packStatus:'';ui.result.hidden=!status;text(ui.result,status);
-    ui.action.hidden=!treasure&&!item.usable&&!isEquipment&&!capsule&&!portal&&!relic&&!pack&&!artifact;
-    text(ui.action,treasure?(treasureUnlocked?'Inspect / Open Chest':'Unlocks in Upcoming Update'):pack?'Use · '+pack.quantity+' Rolls':artifact?(artifact.metadata.binding?'Manage Artifact':'Equip Artifact'):relic?(item.metadata.binding?'Change / Unequip Relic':'Equip Relic'):isEquipment?(equipped?'Unequip':'Equip · replaces current'):capsule?'Open Spooky Capsule':portal?'Inspect / Open Portal':'Use Potion');
-    ui.action.disabled=(treasure&&!treasureUnlocked)||fusion.active||((isEquipment||capsule||portal||relic)?bridge.canAct?.()===false:bridge.canUse?.()===false)||(isEquipment&&!equipped&&item.quantity<1)||(!isEquipment&&item.quantity<1&&!((pack||treasure)&&host.InventorySystem.hasGodValleyReceipt));
+    ui.action.hidden=!treasure&&!item.usable&&!isEquipment&&!capsule&&!portal&&!relic&&!pack&&!artifact&&!winterCapsule;
+    text(ui.action,treasure?(treasureUnlocked?'Inspect / Open Chest':'Unlocks in Upcoming Update'):pack?'Use · '+pack.quantity+' Rolls':artifact?(artifact.metadata.binding?'Manage Artifact':'Equip Artifact'):relic?(item.metadata.binding?'Change / Unequip Relic':'Equip Relic'):isEquipment?(equipped?'Unequip':'Equip · replaces current'):capsule?'Open Spooky Capsule':winterCapsule?'Open Winter Capsules':portal?'Inspect / Open Portal':'Use Potion');
+    ui.action.disabled=(treasure&&!treasureUnlocked)||fusion.active||((isEquipment||capsule||portal||relic||winterCapsule)?bridge.canAct?.()===false:bridge.canUse?.()===false)||(isEquipment&&!equipped&&item.quantity<1)||(!isEquipment&&item.quantity<1&&!((pack||treasure)&&host.InventorySystem.hasGodValleyReceipt));
     const single=host.document.getElementById('storageSellSingle');if(single){single.hidden=fusion.active||!host.StorageSales.canSell(item);single.disabled=bridge.canAct?.()===false;}
     const seconds=Math.ceil(item.remaining/1000);
     text(ui.timer,treasure?(treasureUnlocked?'READY TO INSPECT':'LOCKED · COMING SOON'):item.boostPaused&&seconds>0?'PAUSED · '+seconds+'s remaining':item.pausedRemaining?'PAUSED · '+Math.ceil(item.pausedRemaining/1000)+'s remaining':seconds>0?'ACTIVE · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):equipped||artifact?.metadata.binding?'EQUIPPED · bonuses active':'');
@@ -163,7 +171,7 @@
     for(const [id,delta]of [['storagePortalPrev',-1],['storagePortalNext',1]])host.document.getElementById(id)?.addEventListener('click',()=>{portalPage=Math.max(0,portalPage+delta);signature='';render(root);});
     ui.fuse.addEventListener('click',()=>host.RelicFusionSystem.press(selected));
     ui.info.addEventListener('click',()=>inspectSource(selected));
-    ui.action.addEventListener('click',()=>{if(host.RelicFusionSystem.active)return;if(isTreasure(host.InventorySystem.getItem(selected))){host.TreasureChestOpening?.open();return;}if(host.GodValleyRewards.pack(selected)){const out=host.InstantPack.open(selected);packStatus=out.ok?'':out.message;refreshDetails();return;}if(host.ArtifactSystem.get(selected)){host.CardDetailsSystem.openGear(host.ArtifactSystem.defOf(host.ArtifactSystem.get(selected)).cardId,'artifact',selected);return;}if(host.RelicSystem.get(selected)){host.RelicSystem.open(selected);return;}if(host.PortalsSystem?.get(selected)){if(bridge.canAct?.()!==false)host.PortalsSystem.open(selected);return;}const equipment=host.EquipmentSystem.isEquipment(selected),capsule=selected===host.SpookySystem?.CAPSULE.id;if((equipment||capsule)?bridge.canAct?.()===false:bridge.canUse?.()===false)return;if(capsule){host.SpookySystem.openCapsule();host.RollPerformanceSystem.schedule(paintStorage);return;}if(equipment){if(host.EquipmentSystem.equip(host.EquipmentSystem.equipped===selected?null:selected)){render(root);}}else if(host.InventorySystem.use(selected)){bridge.onUse?.(selected);render(root);}});
+    ui.action.addEventListener('click',()=>{if(host.RelicFusionSystem.active)return;if(selected===host.ChristmasEvent.CAPSULE){if(bridge.canAct?.()!==false)host.WinterCapsule.open();return;}if(isTreasure(host.InventorySystem.getItem(selected))){host.TreasureChestOpening?.open();return;}if(host.GodValleyRewards.pack(selected)){const out=host.InstantPack.open(selected);packStatus=out.ok?'':out.message;refreshDetails();return;}if(host.ArtifactSystem.get(selected)){host.CardDetailsSystem.openGear(host.ArtifactSystem.defOf(host.ArtifactSystem.get(selected)).cardId,'artifact',selected);return;}if(host.RelicSystem.get(selected)){host.RelicSystem.open(selected);return;}if(host.PortalsSystem?.get(selected)){if(bridge.canAct?.()!==false)host.PortalsSystem.open(selected);return;}const equipment=host.EquipmentSystem.isEquipment(selected),capsule=selected===host.SpookySystem?.CAPSULE.id;if((equipment||capsule)?bridge.canAct?.()===false:bridge.canUse?.()===false)return;if(capsule){host.SpookySystem.openCapsule();host.RollPerformanceSystem.schedule(paintStorage);return;}if(equipment){if(host.EquipmentSystem.equip(host.EquipmentSystem.equipped===selected?null:selected)){render(root);}}else if(host.InventorySystem.use(selected)){bridge.onUse?.(selected);render(root);}});
     host.document.getElementById('storageSellSingle')?.addEventListener('click',()=>sellItems([selected]));
     host.document.getElementById('storageSellMarked')?.addEventListener('click',()=>sellItems([...marked]));
     host.document.getElementById('storageSelectPage')?.addEventListener('click',()=>{for(const item of filtered().slice(portalPage*32,portalPage*32+32))if(host.StorageSales.canSell(item)&&marked.size<500)marked.add(item.id);renderSales();});

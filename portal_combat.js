@@ -28,12 +28,13 @@
  function start(options){
   if(session)throw Error('A Portal battle is already active.');
   for(const id of ['battleModal','battleArena','portalArenaHud','portalModal'])if(!el(id))throw Error('Missing shared Arena: '+id);
-  session={...options,summary:null,turnMs:options.party?(options.turnMs===1000?1000:2000):R.turnMs()};syncAuto();fronts=null;bridge.clear?.();logBackup=host.BattleLogView.backup(host.document);host.BattleLogView.restore(host.document);
+  session={...options,summary:null,winterPlayed:0,turnMs:options.party?(options.turnMs===1000?1000:2000):R.turnMs()};syncAuto();fronts=null;bridge.clear?.();logBackup=host.BattleLogView.backup(host.document);host.BattleLogView.restore(host.document);
   hide(el('portalModal'));hide(el('inventoryModal'));hide(el('battleSetup'));hide(el('battleVictory'));
   for(const id of ['infinityArenaHud','trainingDamageHud','timeTrialTimer','spookyInfoBattleButton','spookyLiveCoins','spookySpeedUpControl','sandboxOpenButton'])hide(el(id));hide(el('autoContinueBattleToggle')?.closest('.battle-auto-continue'));
   show(el('battleModal'));show(el('battleArena'));show(el('portalArenaHud'));text('portalCombatResult','');text('portalAutomationStatus','');
   remember(el('battleAutoNote'));saved.get(el('battleAutoNote')).restoreText=true;updateTimingLabel();
   session.combat=R.createCombat(options.players,options.portal,options.seed,{prepare:(battle,engine)=>{session.combat={battle,engine};},weather:options.weather,log:bridge.log,float:bridge.float,render:()=>host.RollPerformanceSystem.schedule(render)});
+  session.winterEnemies=[...session.combat.battle.enemyTeam];
   bridge.lock?.(true);host.document.body.classList.add('modal-open');clock=host.setInterval(clockTick,250);render();
   if(!options.party)schedule();return session.combat;
  }
@@ -50,11 +51,11 @@
   const fraction=Math.max(0,Math.min(1,(session.combat.battle.nextTurnAt-Date.now())/session.turnMs));
   schedule(fraction*next);clockTick();
  }
- function step(){if(!session)throw Error('Portal combat not initialized.');const b=session.combat.battle,side=b.turn;bridge.log?.(`TURN ${(b.turnCount||0)+1} · ${side.toUpperCase()} ATTACK`,side);bridge.attack?.(side);session.combat.step();render();clockTick();return session.combat;}
+ function step(){if(!session)throw Error('Portal combat not initialized.');const b=session.combat.battle,side=b.turn;if(host.ChristmasEvent.isOpen())session.winterPlayed+=session.turnMs/1000;bridge.log?.(`TURN ${(b.turnCount||0)+1} · ${side.toUpperCase()} ATTACK`,side);bridge.attack?.(side);session.combat.step();render();clockTick();return session.combat;}
  function complete(partyInfo={}){
   if(!session)return null;if(session.summary)return session.summary;
   clearTimers();const b=session.combat.battle,won=b.portalWinner==='player';
-  try{const summary=host.PortalsSystem.finish({id:session.id,portal:session.portal,won,party:session.party,mvp:Boolean(partyInfo.mvp),battle:session.combat.battle,worthiness:session.combat.worthiness?.[host.PortalsSystem.playerId]},R.generator((session.seed^0xa52c39f1)>>>0));if(!summary)throw Error('Portal result is already closed or unavailable.');session.summary=summary;host.PortalsSystem.showSummary(summary);render();showResult(summary);return summary;}
+  try{const summary=host.PortalsSystem.finish({id:session.id,portal:session.portal,won,party:session.party,mvp:Boolean(partyInfo.mvp),battle:session.combat.battle,worthiness:session.combat.worthiness?.[host.PortalsSystem.playerId]},R.generator((session.seed^0xa52c39f1)>>>0));if(!summary)throw Error('Portal result is already closed or unavailable.');session.summary=summary;summary.candy=host.ChristmasEvent.settleCombat(b,session.winterPlayed,session.winterEnemies.filter(u=>u.defeated||u.hp<=0).length,{stream:'winter_portal',id:session.id});host.PortalsSystem.showSummary(summary);render();showResult(summary);return summary;}
   catch(error){text('portalCombatResult',error.message+' · Use Retry Save before leaving.');const retry=el('portalRetrySave');if(retry)retry.hidden=false;return null;}
  }
  function release(){if(!session)return;clearTimers();host.RollPerformanceSystem.cancel(render);bridge.clear?.();session=null;fronts=null;for(const[n,s]of saved){n.hidden=s.hidden;n.classList.toggle('hidden',s.cls);if(s.fullClass!==null)n.className=s.fullClass;if(s.restoreText)n.textContent=s.text;}saved.clear();el('battleVictory').setAttribute('aria-hidden',String(el('battleVictory').classList.contains('hidden')));el('portalArenaHud').hidden=true;el('portalRetrySave').hidden=true;host.BattleLogView.restore(host.document,logBackup);logBackup=[];bridge.lock?.(false);}
@@ -66,6 +67,7 @@
   for(const[id,value]of Object.entries(values)){const n=remember(el(id));if(n){saved.get(n).restoreText=true;text(id,value);}}
   for(const n of el('battleVictory').querySelectorAll('.battle-result__actions, .time-trial-summary'))hide(n);
   const loot=remember(el('battleLootRewards')),rows=[];
+  if(summary.candy)rows.push({kind:'item',id:host.ChristmasEvent.CANDY,quantity:summary.candy});
   if(summary.beans>0)rows.push({kind:'item',id:summary.foodId,quantity:summary.beans});
   if(summary.card)rows.push({kind:'card',id:R.definition(session.portal).card,quantity:1,note:summary.cardLabel||summary.card});
   if(summary.secretPortal)rows.push({kind:'portal',id:summary.portalType,tier:'secret',quantity:summary.secretPortal});

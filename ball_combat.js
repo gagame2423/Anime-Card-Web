@@ -42,7 +42,10 @@
    showBattleFloatingText:(u,t,tone)=>{if(tone!=='damage'&&tone!=='heal'){float(u,t,tone);if(tone==='dodge')sound('dodge');}}
   });
   battle.spatial={scale:.17,time:0,point:u=>orbs.get(u)||null,radius:u=>orbs.get(u)?.r||0,
-   moveBack(a,b){const front=orbs.get(a),rear=orbs.get(b);if(front&&rear){[front.x,rear.x]=[rear.x,front.x];[front.y,rear.y]=[rear.y,front.y];}},
+   reorder(before,after){
+    const slots=before.map(u=>{const p=orbs.get(u);return p&&{x:p.x,y:p.y};});
+    after.forEach((u,i)=>{const p=orbs.get(u);if(p&&slots[i])Object.assign(p,slots[i]);});
+   },
    facing:u=>{const p=orbs.get(u);return p?{x:p.vx,y:p.vy}:null;},
    emit(shape,source,label){fx({kind:'shape',shape:{...shape},side:side(source),label});sound('skill_cast');}};
   function nearest(u,list=engine.tacticalTargets(battle,u)){

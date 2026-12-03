@@ -4,6 +4,7 @@
  'use strict';
  const PACK_ART='assets/items/instantpack.png',CHEST='treasure_chest';
  const PACKS=Object.freeze([5,10,25].map(size=>Object.freeze({id:'instant_pack_'+size,name:'Instant Pack x'+size,quantity:size,type:'pack',tier:size===25?'legendary':size===10?'epic':'rare',icon:'✦',image:PACK_ART,description:'Use for '+size+' standard rolls at your current Luck and Weather, with normal Mutations.'})));
+ const Winter=host.ChristmasEvent;
  const byPack=new Map(PACKS.map(x=>[x.id,x])),cards=new Map((host.ALL_CARDS||[]).map(x=>[x.id,x]));
  // Integer tickets retain the exact relative weights. Each slot draws once.
  const TABLE=Object.freeze([
@@ -25,9 +26,10 @@
   for(const row of TABLE){if(m<row.weight)return row;m-=row.weight;}
   return TABLE.at(-1);
  }
- function rawPlan(source,random=Math.random){
+ function rawPlan(source,count=1,random=Math.random){
   const startedAt=Date.now(),weatherIds=bridge.weather?.()||[],rows=[];
-  if(source===CHEST){
+  if(source===Winter.CAPSULE)rows.push(...Winter.capsuleRows(count,bridge.mutations,random));
+  else if(source===CHEST){
    for(let i=0;i<maxPicks;i++){
     const r=pickSlot(random);
     if(r.kind==='card')rows.push({kind:'card',id:r.id,mutationIds:bridge.mutations()});
@@ -46,6 +48,7 @@
  function validPlan(plan){
   if(!plan||!/^[a-f0-9]{32}$/.test(plan.id)||!Number.isSafeInteger(plan.startedAt)||plan.startedAt<0||!Array.isArray(plan.weatherIds)||plan.weatherIds.length>40||
    !Array.from(plan.weatherIds).every(id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,50}$/.test(id))||!Array.isArray(plan.rows))return false;
+  if(plan.source===Winter.CAPSULE)return [1,5].includes(plan.rows.length)&&Array.from(plan.rows).every(r=>Winter.validCapsuleRow(r,validIds));
   const chest=plan.source===CHEST,count=chest?maxPicks:pack(plan.source)?.quantity;
   if(plan.rows.length!==count)return false;
   const unique=new Set();
@@ -70,7 +73,7 @@
   return {ok:true,plan};
  }
  function recover(){return settle(host.InventorySystem.pendingGodValley());}
- function open(source){
+ function open(source,count=1){
   if(busy)return {ok:false,message:'An opening is already in progress.'};
   busy=true;
   try{
@@ -83,9 +86,10 @@
     return {ok:false,message:'Previous rewards recovered. Press Open again to use this item.'};
    }
    if(bridge.canOpen?.()!==true)return {ok:false,message:'Finish the current activity before opening loot.'};
-   if(!host.InventorySystem.quantity(source))return {ok:false,message:'You do not own this item.'};
+   const cost=source===Winter.CAPSULE?count:1;
+   if(![1,5].includes(cost)||host.InventorySystem.quantity(source)<cost)return {ok:false,message:'Not enough items for this opening.'};
    if(bridge.prepare?.()===false)return {ok:false,message:'Unable to save progress. No item was used.'};
-   const plan=rawPlan(source);
+   const plan=rawPlan(source,cost);
    if(!validPlan(plan)||!host.InventorySystem.beginGodValley(plan))return {ok:false,message:'Unable to save the opening. No item was used.'};
    return settle(plan);
   }catch(error){host.console.warn('Opening could not be completed.',error);return {ok:false,message:'Unable to open this item. Check Storage and try again.'};}
@@ -103,7 +107,7 @@
   }
   if(slot.kind==='item'){
    const item=host.InventorySystem.getItem(slot.id);
-   return item?{kind:'item',id:item.id,title:item.name,image:item.image,subtitle:item.id==='bisento'?'Evolution Material':item.type==='pack'?'Instant Pack':'Reroll Material',quantity:slot.quantity}:null;
+   return item?{kind:'item',id:item.id,title:item.name,image:item.image,subtitle:item.id==='bisento'?'Evolution Material':item.type==='pack'?'Instant Pack':item.type==='capsule'?'Capsule':item.type==='potion'?'Potion':item.type==='currency'?'Currency':'Material',quantity:slot.quantity}:null;
   }
   return {kind:'miss',title:'No Card',subtitle:'Standard roll missed',quantity:1};
  }

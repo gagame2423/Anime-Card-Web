@@ -61,6 +61,10 @@
   // Empty legacy/default maps need no representation on disk or on the wire.
   if(compact.statPotential&&typeof compact.statPotential==='object'&&!Array.isArray(compact.statPotential)&&!Object.keys(compact.statPotential).length)delete compact.statPotential;
   if(compact.godValleyPending===null)delete compact.godValleyPending;
+  if(compact.winter&&typeof compact.winter==='object'&&!Array.isArray(compact.winter)){
+    compact.winter=Object.fromEntries(Object.entries(compact.winter).filter(([,v])=>v!==0));
+    if(!Object.keys(compact.winter).length)delete compact.winter;
+  }
   return compact;
  }
  // Use only progression for comparison. The live clock still travels in a

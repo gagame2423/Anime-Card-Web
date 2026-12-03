@@ -60,13 +60,14 @@
   if(!prepared?.playerTeam?.length||!prepared.enemyTeam?.length){error='No legal opponent or lineup is available.';renderLobby();return false;}
   if(fight)fight.dispose();fight=null;result=null;replayAt=Infinity;closePending=false;
   try{fight=host.BallCombat.create(prepared);}catch(e){error='Unable to start this match. '+e.message;renderLobby();return false;}
-  screen='combat';error='';last=0;hudTime=0;countdown=countdownNumber=3;
+  screen='combat';playedSeconds=0;error='';last=0;hudTime=0;countdown=countdownNumber=3;
   host.BallAudio?.beginMatch();host.BallView.showCombat(mode,prepared,fight);host.BallView.speed(actualSpeed(),auto,speedPotion());host.BallView.countdown(3);host.BallAudio?.play('countdown');return true;
  }
+ let playedSeconds=0;
  function complete(){
   if(result||!fight?.done)return;
   const out=fight.outcome();result={...out,rewards:null};countdown=countdownNumber=0;host.BallView.countdown(0);
-  try{result.rewards=(mode.reward||bridge.reward)?.(fight,mode)||null;}
+  try{result.rewards=(mode.reward||bridge.reward)?.(fight,mode,playedSeconds)||null;}
   catch(e){result.error='Rewards could not be saved: '+e.message;auto=false;}
   host.BallView.result(result);host.BallAudio?.finish(out.winner);
   if(auto&&!result.error)replayAt=host.performance.now()+2800;
@@ -81,7 +82,7 @@
       countdown=Math.max(0,countdown-delta);
       const number=Math.ceil(countdown);
       if(number!==countdownNumber){countdownNumber=number;host.BallView.countdown(number);host.BallAudio?.play(number?'countdown':'match_start');}
-     }else fight.step(delta*actualSpeed());
+     }else {const before=fight.time,rate=actualSpeed();fight.step(delta*rate);playedSeconds+=(fight.time-before)/rate;}
     }
     const sounds=fight.drainAudio();
     if(!host.document.hidden&&!closePending&&!countdown&&!fight.done)host.BallAudio?.batch(sounds);

@@ -10,7 +10,8 @@
  const HOSTILE=new Set([...MIND,'stunTurns','freezeTurns','snailTurns','hindredTurns','fearTurns','spookyFrogTurns','deadlightsFearTurn',
   'weakenAttackTurns','weakenAttackPct','noDodgeTurns','noDodgeAgainstUnit','incomingVulnerabilityTurns','incomingVulnerabilityPct',
   'passiveSuppressionTurns','passiveSuppressedUntilDeath','passiveDisabled','akatsukiMiss','akatsukiHealBlock',
-  'timeDilationPending','burn','bleed','poison','akatsukiPoison','akatsukiVoodoo']);
+  'timeDilationPending','burn','bleed','poison','akatsukiPoison','akatsukiVoodoo','akatsukiPaper','spookyStolenPassives',
+  'atkBonusPct','maxHpBonusPct','critChanceBonus','critDamageBonus','statDebuff','heresy']);
  const safeRound=v=>Math.round(v*10000)/10000;
  host.createGodValleySkills=function(api){
   const {has,alive,team,enemies,category,atk,random,rate,power,clock,deadline,runtime}=api;
@@ -62,29 +63,16 @@
     dropTimed(bs,u);if(!u.passiveState?.gvMeteorEnd&&!u.passiveState?.gvWardEnd)holders.delete(u);
    }
   }
-  function locked(bs,source){
-   if(!bs||!source)return false;
-   return api.enemyLine(bs,source).some(u=>alive(u)&&has(u,SHIKI));
-  }
   function moveBack(bs,u){
-   const targetLine=api.enemyLine(bs,u),candidates=targetLine.filter(alive);
-   if(candidates.length<2||locked(bs,u))return false;
-   const strongest=candidates.reduce((a,b)=>api.strength(b)>api.strength(a)?b:a);
-   const rear=api.back(bs,targetLine);
-   if(!rear||rear===strongest)return false;
-   if(bs.mode==='auto-chess'&&strongest.grid&&rear.grid){
-    api.swapGrid(strongest,rear);
-   }else if(bs.mode==='ball-arena'){
-    bs.spatial?.moveBack?.(strongest,rear);
-   }
-   // Keep dead slots and the relative order of the other living units.
-   const moved=candidates.filter(c=>c!==strongest);moved.push(strongest);
-   let i=0;
-   for(let j=0;j<targetLine.length;j++)if(alive(targetLine[j]))targetLine[j]=moved[i++];
-   api.resetFront(bs,targetLine);
-   log(bs,u,SHIKI,label(strongest)+' was moved to the rear.');
-   return true;
+   let strongest=null;
+   const moved=api.changeEnemyTeamOrder(bs,u,candidates=>{
+    strongest=candidates.reduce((a,b)=>api.strength(b)>api.strength(a)?b:a);
+    return [...candidates.filter(v=>v!==strongest),strongest];
+   },'Float Fruit');
+   if(moved&&strongest)log(bs,u,SHIKI,label(strongest)+' is at the rear.');
+   return moved;
   }
+  function prepare(bs,u){if(has(u,LICH))api.watchStatus(bs,u,'mind',MIND);}
   function entry(bs,u){
    const id=api.id(u);
    if(id=== 'prime-garp')meteorEntry(bs,u);
@@ -94,7 +82,7 @@
    if(id===ROCK||id===GARLING)poolFor(auras,bs,()=>({units:new Map()}));
    if(id===LINLIN){row.souls=Math.min(10,power(u,5));log(bs,u,id,label(u)+' entered with '+safeRound(row.souls)+' FSoul.');}
    if(id===SHIKI)moveBack(bs,u);
-   if(id===LICH)api.watchStatus(bs,u,'mind',MIND);
+   if(id===LICH)prepare(bs,u);
    if(id===ROCK||id===GARLING)syncAuras(bs);
   }
   function syncAuras(bs){
@@ -165,6 +153,9 @@
    return null;
   }
   const nativeStrike=meta=>meta?.gvMain||meta?.gvFollow||meta?.gvSkill==='blast';
+  function dispelOnHit(bs,u,v,meta){
+   if(meta.gvSkill==='dispel'&&applies(bs,u,v)&&api.dispel(bs,u,v))log(bs,u,BEARD,'Removed buffs from '+label(v)+'.');
+  }
   function damage(bs,u,v,n,meta){
    if(!(n>0)||meta.dot||meta.gvCounter||meta.fateAbsorb||meta.championRedirect||meta.ballerRedirect||meta.grimoireReflection||!applies(bs,u,v))return {amount:n,through:0};
    const shield=Math.max(0,runtime(v).shield||0),gear=artifact(u);
@@ -181,7 +172,7 @@
     }
    }
    if(has(u,BEARD)&&runtime(v).stunTurns>0)n*=1+power(u,.50);
-   if(meta.gvSkill==='dispel'&&api.dispel(bs,u,v))log(bs,u,BEARD,'Removed buffs from '+label(v)+'.');
+
    if(meta.gvSkill==='blast'&&shield>0){api.cutShield(bs,u,v,shield);log(bs,u,BEARD,'Broke '+label(v)+'’s Shield.');}
    if(has(u,GARLING)&&meta.gvMain&&shield>0){
     const lost=api.cutShield(bs,u,v,shield*rate(u,.25));
@@ -288,7 +279,8 @@
    }
   }
   function shieldBroken(bs,u,v,meta){
-   if(!bs||!applies(bs,u,v)||!has(u,ROGER)||!meta?.gvMain||meta.gvFollow||meta.dot||draining.has(bs))return;
+   if(!bs||!applies(bs,u,v)||!has(u,ROGER)||!meta?.gvMain||meta.gvFollow||meta.dot||draining.has(bs)||!api.canFollow(u))return;
+   // Check eligibility at break, before any retaliatory on-break Stun.
    const queue=poolFor(follow,bs,()=>new Map()),targets=poolFor(queue,u,()=>new Set());targets.add(v);
   }
   function drain(bs){
@@ -297,7 +289,7 @@
    draining.add(bs);
    try{
     const batch=[...queue];queue.clear();
-    for(const [u,targets] of batch)for(const v of targets)if(applies(bs,u,v)&&has(u,ROGER)&&api.canFollow(u)){
+    for(const [u,targets] of batch)for(const v of targets)if(applies(bs,u,v)&&has(u,ROGER)){
      log(bs,u,ROGER,'Shield Break follow-up on '+label(v)+'.');
      api.primary(bs,u,v,atk(u)*.70,{isFollowUp:true,passiveAttack:true,specialAttack:false,gvFollow:true});
     }
@@ -317,6 +309,6 @@
    if(entryTurns(bs,u)>0)rows.push({icon:'☄',label:'GENKOTSU METEOR · '+entryTurns(bs,u)+'T',tone:'buff'});
    return rows;
   }
-  return Object.freeze({IDS,HOSTILE,entry,time,blocked,locked,artifact,entryTurns,wardTurns,crit,dispelled,syncAuras,mitigation,beginAttack,replacement,damage,shouldDefer,landed,finishAttack,hurt,fatal,kill,death,dodge,dodged,shieldBroken,drain,badges});
+  return Object.freeze({IDS,HOSTILE,prepare,entry,time,blocked,artifact,entryTurns,wardTurns,crit,dispelled,dispelOnHit,syncAuras,mitigation,beginAttack,replacement,damage,shouldDefer,landed,finishAttack,hurt,fatal,kill,death,dodge,dodged,shieldBroken,drain,badges});
  };
 })(window);

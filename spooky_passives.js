@@ -24,7 +24,7 @@
       if(has(unit,'the-oni')){const c=state(unit,'the-oni');if(!c.entered){c.entered=true;c.first=runtime(unit).initialLineupIndex===0;c.entryTurns=c.first?3:0;}}
       if(has(unit,'jason-13th')){
         const c=state(unit,'jason-13th');if(c.entered)return;c.entered=true;
-        const candidates=allies(bs,unit,false).flatMap(donor=>api.passiveIds(donor).filter(key=>!api.passiveIds(unit,true).includes(key)).map(key=>({donor,key})));
+        const candidates=allies(bs,unit,false).filter(donor=>!api.statusBlocked(bs,donor,'spookyStolenPassives')).flatMap(donor=>api.passiveIds(donor).filter(key=>!api.passiveIds(unit,true).includes(key)).map(key=>({donor,key})));
         const chosen=pick(candidates);if(!chosen)return;
         const copy=api.addCopy(unit,chosen.key);if(!copy)return;
         const donorState=runtime(chosen.donor);(donorState.spookyStolenPassives ||= {})[chosen.key]=unit;
@@ -35,7 +35,7 @@
     const attacked=new WeakMap();
     function attackTarget(bs,source,target){
       if(!bs||!target||!source)return;let seen=attacked.get(bs);if(!seen){seen=new WeakSet();attacked.set(bs,seen);}const first=!seen.has(target)&&!target.hasBeenAttacked;seen.add(target);target.hasBeenAttacked=true;
-      if(first&&api.enemyTeam(bs,source).includes(target)&&alive(source)&&has(source,'pennywise')&&alive(target)&&api.allowed(target,source)&&random()<potentialRate(source,.27)){runtime(target).deadlightsHypnosis={turns:3,applied:bs.turnCount||0,source};log('[HYPNOSIS] The Deadlights: '+target.card.name+' is hypnotized for 3 turns.','debuff',source,bs);}
+      if(first&&api.enemyTeam(bs,source).includes(target)&&alive(source)&&has(source,'pennywise')&&alive(target)&&api.allowed(target,source)&&!api.statusBlocked(bs,target,'deadlightsHypnosis')&&random()<potentialRate(source,.27)){runtime(target).deadlightsHypnosis={turns:3,applied:bs.turnCount||0,source};log('[HYPNOSIS] The Deadlights: '+target.card.name+' is hypnotized for 3 turns.','debuff',source,bs);}
     }
     function hypnosisTarget(bs,u,fallback){const h=runtime(u).deadlightsHypnosis;return h?.turns>0&&random()<potentialRate(h?.source,.80)?pick(allies(bs,u,false))||fallback:fallback;}
     function misses(bs,u,options={}){return Boolean(bs&&u)&& !options.fearChecked&&runtime(u).deadlightsFearTurn===bs?.turnCount&&random()<potentialRate(runtime(u).deadlightsFearSource,.15);}
@@ -155,7 +155,7 @@
       if(random()<potentialRate(source,chance))dot(target,'bleed',1+Math.floor(random()*3),atk(source)*.33,source);
     }
     function endTurn(bs,actor){
-      const r=runtime(actor);const hypnosis=r.deadlightsHypnosis;if(hypnosis&&hypnosis.applied!==bs.turnCount&&--hypnosis.turns<=0)delete r.deadlightsHypnosis;
+      const r=runtime(actor);const hypnosis=r.deadlightsHypnosis;if(hypnosis&&hypnosis.applied!==bs.turnCount&&--hypnosis.turns<=0)r.deadlightsHypnosis=null;
       for(const owner of all(bs))if(alive(owner)&&has(owner,'pennywise')){const c=state(owner,'pennywise');if(c.domain>0&&c.openedTurn!==bs.turnCount&&(bs.mode!=='ball-arena'||c.domainTick!==bs.turnCount)){c.domainTick=bs.turnCount;c.domain--;}}
       if(r.hindredTurns>0&&r.hindredAppliedTurn!==bs.turnCount)r.hindredTurns--;
       if(r.spookyFrogTurns>0&&r.spookyFrogAppliedTurn!==bs.turnCount)r.spookyFrogTurns--;

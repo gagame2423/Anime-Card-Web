@@ -273,7 +273,7 @@
     }
     if(model.phase==='combat'&&fight&&!paused){
      fight.step(Math.min(.5,dt));combatSounds();syncFightCheckpoint();
-     if(fight.done){const before=model.phase,out=fight.outcome;if(!out?.sailingCrew)throw Error('The boarding result is incomplete.');R.settlePlayer(model,out);audio()?.stop('sailing');worldSounds();if(model.phase!=='finished')cue(out.winner==='player'?'victory':out.winner==='enemy'?'defeat':'draw');disposeFight();phaseChanged(before);}
+     if(fight.done){const before=model.phase,out=fight.outcome;if(!out?.sailingCrew)throw Error('The boarding result is incomplete.');const canes=host.ChristmasEvent.settleCombat(fight,fight.time,out.winterDefeats?.player||0,{stream:'winter_sailing',id:'fight_'+String(model.seed)+'_'+String(model.combat.id)});R.settlePlayer(model,out);if(canes){if(model.report)model.report.candy=canes;R.log(model,'Candy Canes +'+canes.toLocaleString('en-US')+' · Boarding loot.','success');}audio()?.stop('sailing');worldSounds();if(model.phase!=='finished')cue(out.winner==='player'?'victory':out.winner==='enemy'?'defeat':'draw');disposeFight();phaseChanged(before);}
     }
     if(saveClock+1e-8>=5)checkpoint();
    }else accumulator=0;

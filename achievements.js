@@ -12,11 +12,22 @@
     raid: Object.freeze([1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000]),
     boss: Object.freeze([1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000])
   });
-  const CATEGORIES = Object.freeze({ collection: 'Collection', battles: 'Battle wins', currency: 'VNĐ milestones', rolls: 'Total rolls', tower: 'Tower progress', timetrial: 'Time Trial rooms', raid: 'Total Raid wins', boss: 'Total Boss Event clears', spooky:'Spooky Event',penalty:'Penalty Achievements' });
+  const CATEGORIES = Object.freeze({ collection: 'Collection', battles: 'Battle wins', currency: 'VNĐ milestones', rolls: 'Total rolls', tower: 'Tower progress', timetrial: 'Time Trial rooms', raid: 'Total Raid wins', boss: 'Total Boss Event clears', spooky:'Spooky Event',penalty:'Penalty Achievements',winter:'Winter Wonderland' });
+  const WINTER = Object.freeze([
+    ['holiday_all_rounder','Holiday All-Rounder','winterAll',5,'Complete each of the five Christmas minigames at least once.',{luckBonus:1}],
+    ['silent_santa','Silent Santa','winterStealth',50,'Escape through the chimney after delivering every gift in 50 houses.',{expBonus:.10}],
+    ['avalanche_legend','Avalanche Legend','winterAvalanche',50000,'Score 50,000 points in one Avalanche Surfer run.',{speedBonus:.08}],
+    ['snowball_champion','Snowball Champion','winterBlitzKills',1500,'Defeat 1,500 enemies or 30 Krampus bosses in Snowball Blitz.',{dropBonus:.10}],
+    ['master_toymaker','Master Toymaker','winterOrders',500,'Fulfill 500 gift orders in North Pole Rush.',{dropBonus:.10}],
+    ['chimney_sniper','Chimney Sniper','winterChimney',25,'Land 25 consecutive chimney deliveries in Sleigh Drop.',{luckBonus:.75}],
+    ['candy_cane_tycoon','Candy Cane Tycoon','winterCane',100000,'Earn 100,000 Candy Canes across gameplay. Spending does not subtract progress.',{candyBonus:.15,coinBonus:.10}],
+    ['spirit_of_december','Spirit of December','winterRuns',500,'Complete 500 eligible Christmas minigame runs across all games.',{luckBonus:1.5}]
+  ].map(([id,title,stat,target,detail,reward])=>Object.freeze({id:'winter_'+id,title,stat,target,detail,reward:Object.freeze(reward),category:'winter',automatic:false})));
+  const winterStats=Object.freeze([...new Set([...WINTER.map(def=>def.stat),'winterKrampus'])]);
   const count = value => Number.isFinite(Number(value)) ? Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.floor(Number(value)))) : 0;
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
   const safeKey = id => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id) && !['__proto__', 'constructor', 'prototype'].includes(id);
-  function fresh() { return { version: 1, stats: { collection: 0, battles: 0, currencyEarned: 0, peakCurrency: 0, rolls: 0, tower: 0, timetrial: 0, raid: 0, boss: 0, spookyRuns:0, spookyEvolution:0, spookyCollection:0,penaltyPerfectSessions:0,penaltyAccuracy:0,penaltyTopCorners:0 }, towerProgress: {}, claimed: {}, unlockedRequirements: {} }; }
+  function fresh() { return { version: 1, stats: { collection: 0, battles: 0, currencyEarned: 0, peakCurrency: 0, rolls: 0, tower: 0, timetrial: 0, raid: 0, boss: 0, spookyRuns:0, spookyEvolution:0, spookyCollection:0,penaltyPerfectSessions:0,penaltyAccuracy:0,penaltyTopCorners:0, ...Object.fromEntries(winterStats.map(key=>[key,0])) }, towerProgress: {}, claimed: {}, unlockedRequirements: {} }; }
   function load() {
     let raw; try { raw = JSON.parse(host.localStorage?.getItem(KEY) || 'null'); } catch (_) { raw = null; }
     const result = fresh();
@@ -77,11 +88,12 @@
       Object.freeze({id:'penalty_egoist_metavision',requirement:'penalty_egoist_metavision',category:'penalty',stat:'penaltyAccuracy',target:host.PenaltyStatsSystem.CONFIG.maxLevel,title:"Egoist's Metavision · Max Accuracy",reward:Object.freeze({cardId:'isagi-yoichi',cardName:'Isagi Yoichi'}),automatic:true}),
       Object.freeze({id:'penalty_ace_eater',requirement:'penalty_ace_eater',category:'penalty',stat:'penaltyTopCorners',target:5000,title:"Ace Eater's Territory · Score 5,000 top-corner goals",reward:Object.freeze({cardId:'don-lorenzo',cardName:'Don Lorenzo'}),automatic:true})
     );
-    return result;
+    return result.concat(WINTER);
   }
   function progress(def) {
     if (def.towerType) return count(data.towerProgress[def.towerType]);
     if (def.category === 'currency') return Math.max(data.stats.currencyEarned, data.stats.peakCurrency);
+    if(def.id==='winter_snowball_champion')return Math.max(data.stats.winterBlitzKills,data.stats.winterKrampus*50);
     return count(data.stats[def.stat||def.category]);
   }
   function claim(id) {
@@ -115,6 +127,7 @@
       data.stats.spookyEvolution=Math.max(data.stats.spookyEvolution,Math.min(1,count(snapshot.spookyEvolution)));
       data.stats.spookyCollection=Math.max(data.stats.spookyCollection,Math.min(10,count(snapshot.spookyCollection)));
       for(const key of ['penaltyPerfectSessions','penaltyAccuracy','penaltyTopCorners'])data.stats[key]=Math.max(data.stats[key],count(snapshot[key]));
+      for(const key of winterStats)data.stats[key]=Math.max(data.stats[key],count(snapshot[key]));
       data.stats.peakCurrency = Math.max(data.stats.peakCurrency, count(snapshot.currency));
       // Old saves have no lifetime-earnings history. The known balance is the
       // migration baseline; subsequent awards are recorded explicitly.
@@ -135,18 +148,19 @@
   }
   function recordBattleWin() { if (host.SandboxSystem?.active) return; data.stats.battles = count(data.stats.battles + 1); persist(); }
   function recordCurrencyEarned(amount) { if (host.SandboxSystem?.active) return; data.stats.currencyEarned = count(data.stats.currencyEarned + count(amount)); persist(); }
-  function configure(options = {}) { bridge = options; definitions = buildDefinitions(options.cards || host.ALL_CARDS || [], options.towerTypes || []); bonusDefinitions = {}; for (const def of definitions) for (const field of ['luckBonus','expBonus','coinBonus','dropBonus']) if (def.reward[field]) (bonusDefinitions[field] ||= []).push(def); sync(); persist(); }
+  function configure(options = {}) { bridge = options; definitions = buildDefinitions(options.cards || host.ALL_CARDS || [], options.towerTypes || []); bonusDefinitions = {}; for (const def of definitions) for (const field of ['luckBonus','expBonus','coinBonus','dropBonus','speedBonus','candyBonus']) if (def.reward[field]) (bonusDefinitions[field] ||= []).push(def); sync(); persist(); }
   function list(category = 'all') {
     return definitions.filter(def => category === 'all' || def.category === category).map(def => { const value=progress(def); return { ...def, value, complete:value>=def.target, claimed:data.claimed[def.id]===true }; });
   }
   const number = new Intl.NumberFormat('en-US');
-  const crests = Object.freeze({ collection:'▦', battles:'⚔︎', currency:'◈', rolls:'✦', tower:'♜', timetrial:'◷', raid:'⚑', boss:'♛', spooky:'☾', penalty:'◎' });
+  const crests = Object.freeze({ collection:'▦', battles:'⚔︎', currency:'◈', rolls:'✦', tower:'♜', timetrial:'◷', raid:'⚑', boss:'♛', spooky:'☾', penalty:'◎',winter:'❄' });
   const tier = item => item.claimed ? 1 : item.complete ? 0 : 2;
   const goal = item => item.claimed ? item.target : Math.min(item.value, item.target);
   const sortProgress = (a,b) => tier(a)-tier(b) || (tier(a)===2 ? goal(b)/b.target-goal(a)/a.target : 0);
   const format = value => number.format(value);
   function requirementText(item) {
     const target = format(item.target);
+    if(item.detail)return item.detail;
     if (item.towerType) return 'Clear this Tower floor to unlock its Champion for future rolls.';
     return ({
       collection:'Count distinct cards in your collection; extra copies do not count.',
@@ -162,6 +176,9 @@
     })[item.category];
   }
   function rewardText(reward) {
+    const pct=n=>Math.round(n*100)+'%';
+    if(reward.candyBonus)return '+'+pct(reward.candyBonus)+' Candy Cane Gain · +'+pct(reward.coinBonus)+' VNĐ Multiplier';
+    if(reward.speedBonus)return '+'+pct(reward.speedBonus)+' permanent Roll Speed';
     if(reward.luckBonus)return `+${reward.luckBonus} permanent Luck`;
     if(reward.expBonus)return `+${reward.expBonus} permanent EXP Multiplier`;
     if(reward.coinBonus)return `+${reward.coinBonus} permanent VNĐ Multiplier`;
@@ -185,7 +202,7 @@
     const bar=make('div','achievement-progress'),fill=make('span');
     bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',item.title);
     bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(item.target));
-    bar.append(fill);progress.append(make('small','achievement-metric__label','Progress'),numbers,bar);
+    bar.append(fill);progress.append(make('small','achievement-metric__label',item.id==='winter_snowball_champion'?'Best route':'Progress'),numbers,bar);
     const footer=make('footer','achievement-card-footer'),reward=make('span','achievement-reward');
     reward.append(make('span','achievement-reward__label','Reward'),make('span','achievement-reward__value',rewardText(item.reward)));
     const action=make('button','achievement-claim','Claim');action.type='button';action.setAttribute('aria-label',`Claim reward for ${item.title}`);
@@ -199,13 +216,13 @@
     return {card,state,numbers,bar,fill,action};
   }
   function updateCard(row,item) {
-    const value=goal(item),rank=tier(item),stamp=`${rank}:${value}`;
+    const value=goal(item),rank=tier(item),either=item.id==='winter_snowball_champion',stamp=`${rank}:${value}`+(either?':'+data.stats.winterBlitzKills+':'+data.stats.winterKrampus:'');
     if(row.stamp===stamp)return;
     row.stamp=stamp;
     row.card.classList.toggle('is-ready',rank===0);
     row.card.classList.toggle('is-claimed',rank===1);
     row.state.textContent=rank===1?'✓ Completed':rank===0?(item.automatic?'Auto Award Pending':'Ready to Claim'):(value?'In Progress':'Locked');
-    row.numbers.textContent=`${format(value)} / ${format(item.target)}`;
+    row.numbers.textContent=either?`${format(Math.min(1500,data.stats.winterBlitzKills))}/1,500 enemies · ${Math.min(30,data.stats.winterKrampus)}/30 Krampus`:`${format(value)} / ${format(item.target)}`;
     row.bar.setAttribute('aria-valuenow',String(value));
     row.fill.style.width=`${value/item.target*100}%`;
     row.action.hidden=row.action.disabled=rank!==0||item.automatic;
@@ -259,5 +276,5 @@
   const getExpBonus = receipts => bonus('expBonus', receipts);
   const getCoinBonus = receipts => bonus('coinBonus', receipts);
   const getDropMultiplier = receipts => Number((1 + bonus('dropBonus', receipts)).toFixed(2));
-  host.AchievementSystem = Object.freeze({ KEY, TIERS, CATEGORIES, areSpookyComplete:()=>definitions.filter(def=>def.category==='spooky').length===3&&definitions.filter(def=>def.category==='spooky').every(def=>progress(def)>=def.target), configure, sync, list, claim, render, compact, getLuckBonus, getExpBonus, getCoinBonus, getDropMultiplier, recordBattleWin, recordCurrencyEarned, reset, flush: persist, isUnlocked: requirement => data.unlockedRequirements[requirement] === true, getStats: () => ({ ...data.stats }), requirementLabel: requirement => definitions.find(def => def.requirement === requirement)?.title || String(requirement).replaceAll('_', ' ') });
+  host.AchievementSystem = Object.freeze({ KEY, TIERS, CATEGORIES, areSpookyComplete:()=>definitions.filter(def=>def.category==='spooky').length===3&&definitions.filter(def=>def.category==='spooky').every(def=>progress(def)>=def.target), configure, sync, list, claim, render, compact, getLuckBonus, getExpBonus, getCoinBonus, getDropMultiplier, getCandyBonus: receipts=>bonus('candyBonus',receipts), getSpeedBonus: receipts=>bonus('speedBonus',receipts), recordBattleWin, recordCurrencyEarned, reset, flush: persist, isUnlocked: requirement => data.unlockedRequirements[requirement] === true, getStats: () => ({ ...data.stats }), requirementLabel: requirement => definitions.find(def => def.requirement === requirement)?.title || String(requirement).replaceAll('_', ' ') });
 })(window);

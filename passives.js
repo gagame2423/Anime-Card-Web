@@ -39,7 +39,7 @@
     const n=Math.max(0,Number(options.damageMultiplier)||1);
     return options.isFollowUp||options.isCounter||options.passiveAttack||options.linkedAttack?directPotential(u,n,options):potentialFactor(u,n);
   };
-  const statLedger = window.createCombatStats({allow:(u,stat,delta,key,value=delta)=>(value>=0||!content?.debuffImmune(u)&&!(activeCombat&&statusSource&&statusSource!==u&&teamOf(activeCombat,statusSource)!==teamOf(activeCombat,u)&&!sourcePassiveAllowed(u,statusSource)))&&sins?.allowStat(u,stat,delta,key)!==false&&tensura?.allowGain(activeCombat,u,delta)!==false,lease:()=>passiveScopes.get(statusSource)?.copy?.yuukiLease||null,onChange:(u,stat,old,next)=>{
+  const statLedger = window.createCombatStats({allow:(u,stat,delta,key,value=delta)=>(value>=0||!content?.debuffImmune(u)&&!(activeCombat&&statusSource&&statusSource!==u&&teamOf(activeCombat,statusSource)!==teamOf(activeCombat,u)&&!sourcePassiveAllowed(u,statusSource)))&&!(value<0&&activeCombat&&statusSource&&statusSource!==u&&teamOf(activeCombat,statusSource)!==teamOf(activeCombat,u)&&godValley?.blocked(activeCombat,u,'statDebuff'))&&sins?.allowStat(u,stat,delta,key)!==false&&tensura?.allowGain(activeCombat,u,delta)!==false,lease:()=>passiveScopes.get(statusSource)?.copy?.yuukiLease||null,onChange:(u,stat,old,next)=>{
     if(!journal?.active(activeCombat)||activeCombat.finished)return;
     const owner=logActor||u,field=stat==='hp'?'max HP':'ATK';
     safeLog('[BUFF] '+(logActor&&logActor!==u?(owner.display?.name||owner.card?.name||'Unit')+' · '+journalSkill(owner)+': ':'')+(u.display?.name||u.card?.name||'Unit')+' '+field+' '+Math.round(old).toLocaleString('en-US')+' → '+Math.round(next).toLocaleString('en-US')+'.',next<old?'debuff':'buff',owner,activeCombat);
@@ -88,7 +88,7 @@
   let damageRecursionDepth=0,hitRecursionDepth=0,currentDamageMeta=null,shieldScaleBypass=0;
   const activeDamageSources=new Set(),activeHitSources=new Set();
   const stoppedChain=()=>({damage:0,killed:false,hit:false,skipped:true,recursionGuard:true});
-  const SHARED_PASSIVE_FIELDS = new Set(('attackCount ownAttackCount ownTurnCount baseAtkAtBattleStart displayAtkBonusPct displayHpBonusPct flatAtkBonusDisplay atkBonusPct maxHpBonusPct damageReductionPct damageReductionTurns critChanceBonus critDamageBonus stunTurns freezeTurns fearTurns poison sawContractMiss incomingImmuneTurns weakenAttackTurns weakenAttackPct snailTurns hypnosisTurns burn bleed shield shieldKind invincibleTurns hakariInvincible jackpotBoost passiveImmune noDodgeTurns noDodgeAgainstUnit incomingVulnerabilityTurns incomingVulnerabilityPct passiveSuppressionTurns passiveSuppressedUntilDeath suppressionAppliedTurn activeTags lastCrit lastDodge lastPassiveTrigger lastActionLabel lastFacingEnemy initialLineupIndex brotherSoul grimoireShield yunoShields shibuyaHypnosis hindredTurns hindredAppliedTurn spookyFrogTurns spookyFrogAppliedTurn spookyStolenPassives successfulHits followUpHits sinsHypnosisTurns sinsHypnosisApplied sinsHypnosisOwner tensuraHypnosis akatsukiPuppets akatsukiPaper akatsukiPaperOwner akatsukiPoison akatsukiVoodoo akatsukiMiss akatsukiHypnosis akatsukiHealBlock akatsukiHealApplied akatsukiDeathHandled lastAttacker titanShieldCapacity titanStunPenalty').split(' '));
+  const SHARED_PASSIVE_FIELDS = new Set(('attackCount ownAttackCount ownTurnCount baseAtkAtBattleStart displayAtkBonusPct displayHpBonusPct flatAtkBonusDisplay atkBonusPct maxHpBonusPct damageReductionPct damageReductionTurns critChanceBonus critDamageBonus stunTurns freezeTurns fearTurns poison sawContractMiss incomingImmuneTurns weakenAttackTurns weakenAttackPct snailTurns hypnosisTurns burn bleed shield shieldKind invincibleTurns hakariInvincible jackpotBoost passiveImmune noDodgeTurns noDodgeAgainstUnit incomingVulnerabilityTurns incomingVulnerabilityPct passiveSuppressionTurns passiveSuppressedUntilDeath suppressionAppliedTurn activeTags lastCrit lastDodge lastPassiveTrigger lastActionLabel lastFacingEnemy initialLineupIndex brotherSoul grimoireShield yunoShields shibuyaHypnosis hindredTurns hindredAppliedTurn spookyFrogTurns spookyFrogAppliedTurn spookyStolenPassives successfulHits followUpHits sinsHypnosisTurns sinsHypnosisApplied sinsHypnosisOwner tensuraHypnosis hypothesisTurns deadlightsHypnosis deadlightsFearTurn deadlightsFearSource akatsukiPuppets akatsukiPaper akatsukiPaperOwner akatsukiPoison akatsukiVoodoo akatsukiMiss akatsukiHypnosis akatsukiHealBlock akatsukiHealApplied akatsukiDeathHandled lastAttacker titanShieldCapacity titanStunPenalty').split(' '));
 
   // Passive definitions are derived directly from the loaded cards.js database.
   // No duplicate passive descriptions or balance values are maintained here.
@@ -374,6 +374,39 @@
 
   function isGeneratedUnit(unit) {
     return Boolean(unit && (unit.isClone || unit.isSummoned || unit.isTemporaryAlly || unit.championSummonType));
+  }
+
+  // Every hostile lineup permutation goes through the same check before it
+  // can change array order, active indices or tactical positions.
+  function floatFruitHolder(targetTeam) {
+    return targetTeam?.find(unit=>isAlive(unit)&&hasPassive(unit,'shiki'))||null;
+  }
+  function canEnemyChangeTeamOrder(targetTeam) { return !floatFruitHolder(targetTeam); }
+  function changeEnemyTeamOrder(bs,source,order,skill='') {
+    const targetTeam=enemyTeamOf(bs,source);
+    const living=aliveUnits(targetTeam);
+    if(living.length<2)return false;
+    if(!canEnemyChangeTeamOrder(targetTeam)){
+      const holder=floatFruitHolder(targetTeam);
+      safeLog("[PASSIVE] "+(holder.display?.name||holder.card?.name||'Shiki')+"’s Float Fruit prevented "+(source.display?.name||source.card?.name||skill||'the enemy')+" from changing team positions.",'passive',holder,bs);
+      return false;
+    }
+    const physical=bs.mode==='auto-chess'&&living.every(u=>u.grid);
+    if(physical){
+      const direction=targetTeam===bs.playerTeam?1:-1;
+      living.sort((a,b)=>(a.grid.y-b.grid.y)*direction||a.grid.x-b.grid.x);
+    }
+    const start=[...living],next=order(living);
+    if(!Array.isArray(next)||next.length!==start.length||new Set(next).size!==start.length||next.some(unit=>!start.includes(unit)))return false;
+    if(physical){
+      const slots=start.map(({grid:{x,y,renderX,renderY,frontline}})=>({x,y,renderX,renderY,frontline}));
+      next.forEach((u,i)=>Object.assign(u.grid,slots[i]));
+    }else if(bs.mode==='ball-arena')bs.spatial?.reorder?.(start,next);
+    let i=0;
+    for(let j=0;j<targetTeam.length;j++)if(isAlive(targetTeam[j]))targetTeam[j]=next[i++];
+    bs[targetTeam===bs.playerTeam?'playerIndex':'enemyIndex']=Math.max(0,targetTeam.findIndex(isAlive));
+    ensureCurrentIndices(bs);
+    return true;
   }
 
   function canCreateCompanion(unit) {
@@ -1408,7 +1441,7 @@
     },
     all:allUnits,allies:alliesOf,enemies:enemiesOf,team:teamOf,enemyTeam:enemyTeamOf,
     atk:computeWeakenedAtk,random:()=>Math.random(),refresh:refreshUnitDisplay,log:safeLog,
-    indices:ensureCurrentIndices,positionLocked:(bs,u)=>godValley?.locked(bs,u),hit:(...args)=>champions.hit(...args)
+    indices:ensureCurrentIndices,changeEnemyTeamOrder,hit:(...args)=>champions.hit(...args)
   });
 
   const requiem=window.createRequiemSkills({canFollow:unit=>spooky.canFollow(unit),followChance:(bs,u,n,secondary=false,cap=1)=>fate.followChance(bs,u,n,secondary,cap),owns:(u,key)=>(u?.passiveState?.effectivePassiveId||cardIdOf(u))===key||Boolean(u?.passiveState?.grimoire?.copies?.some(copy=>copy.id===key)),runtime:ensureRuntime,id:getEffectivePassiveCardId,rawId:cardIdOf,has:hasPassive,passiveRuntimeFor,alive:isAlive,
@@ -1447,7 +1480,7 @@
       ensureRuntime(unit);teamOf(bs,owner).push(unit);refreshUnitDisplay(unit);runOnEntry(bs,unit);champions.entry(bs,unit);ensureCurrentIndices(bs);return unit;
     }});
 
-  const spooky=window.createSpookySkills({watch,ownTurn:(bs,u,o)=>phases.own(bs,u,o),ownTurns:phases.ownTurns,once:phases.once,onStatus:(bs,target,source)=>tower200?.statusApplied(bs,target,source),currentBattle:()=>activeCombat,setAtkBonus:(u,key,pct)=>combatStats.set(u,'atk',key,pct),runtime:ensureRuntime,passiveRuntimeFor,has:hasPassive,id:getEffectivePassiveCardId,
+  const spooky=window.createSpookySkills({statusBlocked:(bs,u,key)=>godValley?.blocked(bs,u,key),watch,ownTurn:(bs,u,o)=>phases.own(bs,u,o),ownTurns:phases.ownTurns,once:phases.once,onStatus:(bs,target,source)=>tower200?.statusApplied(bs,target,source),currentBattle:()=>activeCombat,setAtkBonus:(u,key,pct)=>combatStats.set(u,'atk',key,pct),runtime:ensureRuntime,passiveRuntimeFor,has:hasPassive,id:getEffectivePassiveCardId,
     alive:isAlive,all:allUnits,allies:alliesOf,enemies:enemiesOf,team:teamOf,enemyTeam:enemyTeamOf,atk:computeWeakenedAtk,
     random:()=>Math.random(),hit:(...args)=>champions.hit(...args),status:setStatus,dot:addDot,heal,refresh:refreshUnitDisplay,log:safeLog,
     allowed:sourcePassiveAllowed,passiveIds:stealablePassiveIds,addCopy:addPassiveCopy,activateCopy,
@@ -1767,18 +1800,23 @@
   });
   godValley=window.createGodValleySkills({
     has:hasPassive,id:getEffectivePassiveCardId,scopeState:passiveRuntimeFor,scope:copyScope,alive:isAlive,
-    runtime:ensureRuntime,team:teamOf,enemyLine:enemyTeamOf,enemies:enemiesOf,category:(u,k)=>window.CategorySystem.has(u,k),
+    runtime:ensureRuntime,team:teamOf,enemies:enemiesOf,category:(u,k)=>window.CategorySystem.has(u,k),
     atk:computeWeakenedAtk,power:potential,rate:potentialRate,random:()=>Math.random(),
     clock:phases.combatClock,deadline:phases.durationEnd,area:spatialTargets,allowed:tensura.effectAllowed,
     heal,log:safeLog,dot:addDot,status:setStatus,dispel:dispelCombatBuffs,primary:primarySkillHit,
     stat(u,stat,key,value,fill){statLedger.set(u,stat,key,value,fill&&!isBleeding(u));refreshUnitDisplay(u);},
+    changeEnemyTeamOrder,
     watchStatus(bs,u,mode,keys){
       if(!u?.passiveState)return;
+      const signed=new Set(['atkBonusPct','maxHpBonusPct','critChanceBonus','critDamageBonus']);
       observeRuntime(bs,u,u.passiveState,'god-valley:'+mode,keys,(_,key,value,before)=>{
         if(!godValley.blocked(activeCombat||bs,u,key))return null;
+        if(signed.has(key))return Number(value)<Math.min(0,Number(before)||0)?{block:true}:null;
         if(typeof value==='number'?value>Number(before||0):Array.isArray(value)?value.length>(before?.length||0):Boolean(value)&&value!==before)return {block:true};
         return null;
       });
+      if(mode==='ward')observeRuntime(bs,u,champions.state(u),'god-valley:heresy',['heresy'],(_,key,value,before)=>
+        Number(value)>Number(before||0)&&godValley.blocked(activeCombat||bs,u,key)?{block:true}:null);
     },
     strength:u=>statLedger.ensure(u).base.hp+statLedger.ensure(u).base.atk*2,
     back(bs,line){
@@ -1786,13 +1824,6 @@
       if(bs.mode!=='auto-chess')return active.at(-1);
       const player=line===bs.playerTeam,depth=u=>u.grid?(player?u.grid.y:7-u.grid.y):-1;
       return active.reduce((a,b)=>depth(b)>=depth(a)?b:a);
-    },
-    swapGrid(a,b){const ga=a.grid,gb=b.grid;
-      for(const key of ['x','y','renderX','renderY','frontline']){const old=ga[key];ga[key]=gb[key];gb[key]=old;}
-    },
-    resetFront(bs,line){
-      bs[line===bs.playerTeam?'playerIndex':'enemyIndex']=Math.max(0,line.findIndex(isAlive));
-      ensureCurrentIndices(bs);
     },
     originalPassive:u=>{const c=SOURCE_CARDS.find(row=>row.id===cardIdOf(u));return c?.passive?.name&&!c.passive.uncopyable?c.id:null;},
     canClone:u=>!isGeneratedUnit(u)&&!champions.uncloneable(u)&&!champions.noExternalRevive(u),
@@ -1862,6 +1893,7 @@
     const r=ensureRuntime(target);
     for(const k of ['atkBonusPct','maxHpBonusPct','critChanceBonus','critDamageBonus','postReviveDodgeBonus','damageReductionPct','damageReductionTurns','invincibleTurns','incomingImmuneTurns','immuneTurns','hakariInvincible','auraStacks','atkBoostTurns','raidHakiReduction','absorbedAttack','builderTowerAtk','nextAttackBonus','shield','waterShield','weatherShield','weatherShieldExpiresAt'])r[k]=Math.min(0,Number(r[k])||0);
     r.nextAttackMultiplier=Math.min(1,r.nextAttackMultiplier||1);r.nextAttackCritGuaranteed=false;r.nextAttackIsBuffed=false;r.jackpotBoost='';r.yunoShields=[];r.shieldKind='';r.fateBoon=null;
+    r.grimoireShield=null;r.titanShieldCapacity=0;
     for(const k of ['displayAtkBonusPct','displayHpBonusPct','flatAtkBonusDisplay','temporaryStatsTurns','temporaryAtkBonusPct','temporaryMaxHpBonusPct','temporaryAtkDelta','temporaryMaxHpDelta','stormAtkDelta','stormTurns'])r[k]=0;
     r.hamonActive=false;r.buffStacks=0;r.activeTags=[];akatsuki.clearBuffs(target);content.dispel(target);refreshUnitDisplay(target);return true;
   }
@@ -2329,7 +2361,9 @@
     const runtime = ensureRuntime(target);
     if(gomen.isGojo(target))return options.passiveAttack||runtime.noDodgeTurns>0||runtime.noDodgeAgainstUnit?0:potentialRate(target,.88);
     if (runtime.noDodgeAgainstUnit) return 0;
-    if (runtime.invincibleTurns > 0 || jackpotTurns(target,battleState) > 0) return 1;
+    // Quake Dispel can remove timed invulnerability on contact, while
+    // natural Dodge still rolls normally. Do not convert the buff to a Dodge.
+    if (options.gvSkill!=='dispel'&&(runtime.invincibleTurns > 0 || jackpotTurns(target,battleState) > 0)) return 1;
     if (options.passiveAttack && getEffectivePassiveCardId(target) === 'gojo-young') return clamp(spooky.eventBonus(battleState,target,'dodge'),0,.99);
     if (getEffectivePassiveCardId(target) === 'gojo-young') return clamp(potentialRate(target,.88)+spooky.eventBonus(battleState,target,'dodge'),0,.99);
 
@@ -2394,7 +2428,7 @@
           if(execute)unit.championPermanentDeath=true;
           if(!execute&&sins.protect(battleState,unit,effect.source,absorbed,{dot:true}))absorbed=0;
           const marcoPending = !execute&&!mimicProtected(unit)&&absorbed > 0 && before - absorbed < unit.maxHp * .10 && raidSecrets.canRescue(battleState, unit);
-          const prevented = !execute&&!mimicProtected(unit)&&!marcoPending && absorbed >= before && (tensura.onFatalHit(battleState,unit)||sins.fatal(battleState,unit)||champions.fatal(battleState, unit,effect.source));
+          const prevented = !execute&&!unit.godValleyReanimated&&!mimicProtected(unit)&&!marcoPending && absorbed >= before && (tensura.onFatalHit(battleState,unit)||sins.fatal(battleState,unit)||godValley.fatal(battleState,unit)||champions.fatal(battleState, unit,effect.source));
           const dummy=window.TrainingDummySystem?.isTarget(battleState,unit);
           if (!prevented&&!dummy) unit.hp = Math.max(marcoPending ? 1 : 0, unit.hp - absorbed);
           const actualDamage = dummy?window.TrainingDummySystem.hit(battleState,effect.source,unit,absorbed):Math.max(0, before - unit.hp);
@@ -2526,6 +2560,8 @@
     const blocked = Math.min(runtime.shield, remaining);
     yuno.consumeLayers(unit,blocked);
     runtime.shield -= blocked;
+    if(runtime.shieldKind==='weather')runtime.weatherShield=Math.max(0,runtime.shield-yuno.layerTotal(unit));
+    if(runtime.shieldKind==='water')runtime.waterShield=Math.max(0,runtime.shield-yuno.layerTotal(unit));
     remaining -= blocked;
     if(blocked>0){
       host.onCombatShieldImpact?.(battleState,source,unit,blocked,runtime.shield<=0);
@@ -2636,6 +2672,7 @@
     targetRuntime.lastAttacker=attacker;
     const fatalityDeferred = meta.stretchyScale||meta.adventureSword||meta.mournerUnreducedDamage>0 || hasPassive(attacker,'the-mourner') || mourner.incoming(target)!==1 || relic.attackMultiplier(attacker,meta)!==1 || godValley.shouldDefer(battleState,attacker,target,meta)||deferFatality(battleState, target) || yuno.offensive(attacker,target)!==1 || tower200.offensive(battleState,attacker,target)!==1;
     const source = attacker || null;
+    godValley.dispelOnHit(battleState,source,target,meta);
 
     if (targetRuntime.invincibleTurns > 0 || jackpotTurns(target,battleState) > 0) {
       safeLog(`[PASSIVE] ${target.display?.name || 'Target'} is INVINCIBLE and takes no damage.`, 'passive');
@@ -2713,12 +2750,12 @@
     if(tensura.execute(battleState,source,target,remaining)){
       target.hp=0;target.defeated=true;recordBattleDamage(battleState,source,target,before);champions.death(battleState,target,source);return{damage:before,killed:!isAlive(target),executed:true};
     }
-    if(!mimicProtected(target)&&remaining>=before&&remaining>0&&tensura.onFatalHit(battleState,target))return{damage:0,killed:false,preventedFatality:true};
+    if(!target.godValleyReanimated&&!mimicProtected(target)&&remaining>=before&&remaining>0&&tensura.onFatalHit(battleState,target))return{damage:0,killed:false,preventedFatality:true};
     if(!tensura.duel(battleState)&&sins.protect(battleState,target,source,remaining,meta))return {damage:0,killed:false,preventedFatality:true};
-    if(!mimicProtected(target)&&remaining>=before&&remaining>0&&sins.fatal(battleState,target))return {damage:0,killed:false,preventedFatality:true};
+    if(!target.godValleyReanimated&&!mimicProtected(target)&&remaining>=before&&remaining>0&&sins.fatal(battleState,target))return {damage:0,killed:false,preventedFatality:true};
     if(!tensura.duel(battleState)&&dragon.protect(battleState,target,remaining,meta))return {damage:0,killed:false,preventedFatality:true};
     if(!tensura.duel(battleState)&&shibuya.protect(battleState,target,attacker,remaining,meta))return {damage:0,killed:false,preventedFatality:true,todoProtected:true};
-    if(!mimicProtected(target)&&remaining>=before&&remaining>0&&shibuya.fatal(battleState,target))return {damage:0,killed:false,preventedFatality:true};
+    if(!target.godValleyReanimated&&!mimicProtected(target)&&remaining>=before&&remaining>0&&shibuya.fatal(battleState,target))return {damage:0,killed:false,preventedFatality:true};
     const marcoPending = !mimicProtected(target)&&!tensura.duel(battleState)&&remaining > 0 && before - Math.floor(remaining) < target.maxHp * .10 && raidSecrets.canRescue(battleState, target);
     // A protected ally's survival/clone triggers see only its own damage share.
     if (!marcoPending && (fatalityDeferred || calamityProtected || questSkills.isMadara(target) || Number(targetRuntime.raidHakiReduction) > 0) && remaining >= before && onFatalityAttempt(battleState, target, attacker, remaining, meta)) {
@@ -2847,11 +2884,9 @@
         break;
       }
       case 'frieza': {
-        const sorted = enemies.slice().sort((a, b) => (Number(a?.atk) || 0) - (Number(b?.atk) || 0));
-        if (team === battleState.playerTeam) battleState.enemyTeam = sorted.concat((battleState.enemyTeam || []).filter(unit => !sorted.includes(unit)));
-        else battleState.playerTeam = sorted.concat((battleState.playerTeam || []).filter(unit => !sorted.includes(unit)));
-        ensureCurrentIndices(battleState);
-        safeLog(`[PASSIVE] ${unit.display?.name || 'Frieza'} sorted the opponent by ATK and faces the weakest first.`, 'passive');
+        if(changeEnemyTeamOrder(battleState,unit,targets=>targets.sort((a,b)=>(Number(a.atk)||0)-(Number(b.atk)||0)),'Frieza')){
+          safeLog(`[PASSIVE] ${unit.display?.name || 'Frieza'} sorted the opponent by ATK and faces the weakest first.`, 'passive');
+        }
         break;
       }
       case 'kr-decade': {
@@ -5532,7 +5567,7 @@
   // this registry without duplicating passive text.
   function audit(cards = []) {
     const withPassive=(Array.isArray(cards)?cards:[]).filter(c=>c?.passive?.name);
-    const modules=[content,bleach,tensura,sins,baller,titan,dragon,ragna,akatsuki,fate,spooky,gomen,shibuya,tower200];
+    const modules=[content,bleach,tensura,sins,baller,titan,dragon,ragna,akatsuki,fate,spooky,gomen,shibuya,tower200,godValley];
     const implemented=id=>Boolean(PASSIVE_HANDLERS[id]||modules.some(m=>m.IDS?.includes(id))||['kagurabachi','the-mourner','reagan-ridley'].includes(id)||/^(tower-champion-|raid-secret-)/.test(id));
     const missing=withPassive.filter(c=>!implemented(String(c.id))).map(c=>c.id);
     return {totalCardsWithPassives:withPassive.length,registered:withPassive.length-missing.length,classified:withPassive.length-missing.length,missing,unclassified:[...missing]};
@@ -5595,7 +5630,7 @@
       if(typeof fn==='function')module[key]=(bs,owner,...args)=>withLogActor(owner,fn,bs,owner,...args);
     }
   }
-  {const original=champions.death;champions.death=function(bs,u,...args){if(u?.godValleyReanimated&&!isAlive(u))return false;const dead=!isAlive(u),serial=revivalReceipts.get(u)||0,fatal=fatalReceipts.get(u)||0;if(dead&&bleach.forbidden(u))u.championPermanentDeath=true;const result=withLogActor(u,original,bs,u,...args);if(dead&&!isAlive(u)){bleach.died(bs,u);content.died(bs,u);}if(dead&&isAlive(u)&&!mimicProtected(u)){if(serial===(revivalReceipts.get(u)||0))recordRevival(bs,u);if(fatal===(fatalReceipts.get(u)||0))recordFatal(bs,u,true);}return result;};}
+  {const original=champions.death;champions.death=function(bs,u,...args){if(u?.godValleyReanimated&&!isAlive(u))return false;const dead=!isAlive(u),serial=revivalReceipts.get(u)||0,fatal=fatalReceipts.get(u)||0;if(dead&&bleach.forbidden(u))u.championPermanentDeath=true;const result=withLogActor(u,original,bs,u,...args);if(dead&&!isAlive(u)){bleach.died(bs,u);content.died(bs,u);}if(dead&&isAlive(u)&&!mimicProtected(u)){if(serial===(revivalReceipts.get(u)||0))recordRevival(bs,u);if(fatal===(fatalReceipts.get(u)||0))recordFatal(bs,u,true);godValley.syncAuras(bs);}return result;};}
   {const original=damageUnit;damageUnit=function(bs,source,target,amount,meta={}){
     if(damageRecursionDepth>2||source&&activeDamageSources.has(source))return stoppedChain();
     const previous=currentDamageMeta,originalTarget=target;({target,options:meta}=stretchTarget(bs,source,target,attackOptions(meta)));currentDamageMeta=meta;damageRecursionDepth++;if(source)activeDamageSources.add(source);
@@ -5733,7 +5768,8 @@
   ])journalModules.set(key,new Set(ids||[]));
 
   return Object.freeze({
-    hookVersion:'20261202-god-valley-1',
+    hookVersion:'20261203-winter-1',
+    canEnemyChangeTeamOrder,
     damageDiagnostics:()=>({damageRecursionDepth,hitRecursionDepth,tacticalAttackDepth}),
     createIsolated: options => createPassiveRuntime(options),
     BASE_CRIT_CHANCE,
@@ -5760,7 +5796,7 @@
       for (const team of [battleState.playerTeam || [], battleState.enemyTeam || []]) team.forEach((unit,index) => { logSides.set(unit,team===battleState.enemyTeam?'enemy':'player');unit.hasBeenAttacked=false;ensureRuntime(unit).initialLineupIndex = index; });
       for (const unit of allUnits(battleState)) {
         combatStats.reset(unit);
-        const runtime = ensureRuntime(unit);
+        const runtime = ensureRuntime(unit);godValley.prepare(battleState,unit);
         runtime.baseAtkAtBattleStart = Math.max(1, Number(unit.atk) || Number(unit.display?.atk) || 1);
         runtime.fateOriginal={hp:unit.maxHp,atk:unit.atk};
         runtime.displayAtkBonusPct = 0;
@@ -5782,6 +5818,7 @@
       flushAmazingWorld(battleState);
       if(battleState.mode!=='ball-arena'){content.lastHero(battleState,battleState.playerTeam);content.lastHero(battleState,battleState.enemyTeam);questSkills.turn(battleState);}
       ensureCurrentIndices(battleState);
+      godValley.syncAuras(battleState);
       host.renderBattleStats?.();
     },
     enterInfinityWave(battleState, enemies) {
@@ -5794,7 +5831,7 @@
       for (const [index,unit] of enemies.entries()) {
         logSides.set(unit,'enemy');combatStats.reset(unit);const runtime=ensureRuntime(unit);
         runtime.initialLineupIndex=index;runtime.baseAtkAtBattleStart=unit.atk;
-        runtime.fateOriginal={hp:unit.maxHp,atk:unit.atk};refreshUnitDisplay(unit);
+        runtime.fateOriginal={hp:unit.maxHp,atk:unit.atk};godValley.prepare(battleState,unit);refreshUnitDisplay(unit);
       }
       ensureCurrentIndices(battleState);
       for (const unit of enemies) {if(!isAlive(unit))continue;runOnEntry(battleState,unit);champions.entry(battleState,unit);expansion.entry(battleState,unit);}
@@ -5881,6 +5918,7 @@
       if(id==='kagurabachi')return ['ENTEN_ISOLATED_HOOKS'];
       if(ragna.IDS.includes(id))return ['RAGNA_ISOLATED_HOOKS'];
       if(dragon.IDS.includes(id))return ['DRAGON_ISOLATED_HOOKS'];
+      if(godValley.IDS.includes(id))return ['GOD_VALLEY_ISOLATED_HOOKS'];
       if (id.startsWith('tower-champion-')) return ['CHAMPION_ISOLATED_HOOKS'];
       if (id.startsWith('raid-secret-')) return ['RAID_SECRET_ISOLATED_HOOKS'];
       return Array.isArray(PASSIVE_TRIGGER_CLASSIFICATION[id]) ? [...PASSIVE_TRIGGER_CLASSIFICATION[id]] : [];

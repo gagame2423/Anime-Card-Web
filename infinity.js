@@ -273,7 +273,7 @@
   if(filtered){node.closest('details').open=false;page=0;renderFilterMenus();scheduleSetup();}
  }
  function renderClock(){host.InfinityViewSystem.clock();const w=week(),remaining=Math.max(0,w.endMs-host.InfinityCloudSystem.now()),days=Math.floor(remaining/R.DAY),hours=Math.floor(remaining/3600000)%24,minutes=Math.floor(remaining/60000)%60;const label=`${w.id} · Category: ${w.category} · Enemy Element: ${w.element} · Reset: ${days}d ${hours}h ${minutes}m (Monday 00:00 UTC)`;if(label!==clockText){text('infinityRotation',label);clockText=label;}if(active&&runWeek&&runWeek.id!==w.id&&!combat?.battle.finished)end('Weekly rotation ended. Start a new run for the new weekly bonus.');if(active&&!combat&&collectionWeek&&collectionWeek!==w.id){query='';elementFilter='';categoryFilter='';el('infinitySearch').value='';refreshCollection(false);}}
- function battleInfo(){return {week:runWeek,orbs:sessionOrbs,best:data.best[runWeek?.id]||0,message:runMessage};}
+ function battleInfo(){const canes=host.ChristmasEvent.combatTotal(combat?.battle);return {week:runWeek,orbs:sessionOrbs,best:data.best[runWeek?.id]||0,message:[runMessage,canes?'Candy Canes +'+canes.toLocaleString('en-US'):''].filter(Boolean).join(' · ')};}
  function renderBattle(){if(combat)host.InfinityViewSystem.render(battleInfo());}
  function stopTimer(){host.clearTimeout(timer);timer=null;}
  function end(message){runMessage=message||'Run ended. Star Orbs and weekly best are saved.';stopTimer();if(combat&&!combat.battle.finished){combat.battle.finished=true;combat.battle.isBattling=false;bridge.onEnd?.(combat.battle);}text('infinityStatus',message||'Run ended. Star Orbs and weekly best are saved.');renderBattle();}
@@ -281,7 +281,7 @@
  function refreshBoostTiming(){if(!active||!combat||combat.battle.finished)return;const b=combat.battle,next=host.InventorySystem.combatTurnMs(3000),old=b.scheduledTurnMs||next;if(old!==next)schedule(Math.max(0,Math.min(1,((b.nextTurnAt||Date.now()+old)-Date.now())/old))*next);}
  function tick(){
   if(!active||host.GameStartup?.failed){suspend();return;}renderClock();if(combat?.battle.finished)return;
-  try{const result=combat.step();if(result.ended){host.GameAudio?.play('defeat','main');bridge.onEnd?.(combat.battle);end('Team defeated. Highest wave and Star Orbs retained.');}renderBattle();schedule();}catch(error){end(error.message+' Run stopped safely.');}
+  try{host.ChristmasEvent.advanceCombat(combat.battle,combat.battle.scheduledTurnMs||3000);const result=combat.step();if(result.ended){host.GameAudio?.play('defeat','main');bridge.onEnd?.(combat.battle);end('Team defeated. Highest wave and Star Orbs retained.');}renderBattle();schedule();}catch(error){end(error.message+' Run stopped safely.');}
  }
  function rewardWave(wave,battle){
   if(runWeek.id!==week().id)throw Error('Weekly rotation ended.');const receipt=runId+'_'+wave;
