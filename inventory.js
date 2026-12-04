@@ -1,7 +1,7 @@
 /* General-purpose item storage. Compatible with file:// and legacy potion saves. */
 (function (host) {
   'use strict';
-  const KEY = 'anime_card_rng_items_v1', Potential=host.StatPotential;
+  const KEY = 'anime_card_rng_items_v1', Potential=host.StatPotential,S=host.LocalSaveSystem;
   // Two quest effects per period can overlap when claimed across a reset boundary.
   // Achievements (1 + .45 + .90 + .06 Spooky + .20 Winter), quests (2*.10 + 2*.25), one equipped Cursed Finger (.66).
   const MAX_KNOWN_DROP_MULTIPLIER = 3.97 * 12 + 1e-8; // Nami x2, Hakari x2, Aqua x1.5, final-blow Osiris x2.
@@ -88,8 +88,8 @@
       if(catalogIds.has(id)&&safeId(id)){
         const canonical=normalizeItem(id,0);
         const standard=row.id===id&&Number.isSafeInteger(row.quantity)&&row.quantity>=0&&
-          Object.keys(row).every(key=>CATALOG_FIELDS.has(key))&&VISUAL_FIELDS.every(key=>row[key]===canonical[key])&&
-          row.metadata&&typeof row.metadata==='object'&&!Array.isArray(row.metadata)&&!Object.keys(row.metadata).length;
+          Object.keys(row).every(key=>CATALOG_FIELDS.has(key))&&VISUAL_FIELDS.every(key=>!hasOwn(row,key)||row[key]===canonical[key])&&
+          (!hasOwn(row,'metadata')||row.metadata&&typeof row.metadata==='object'&&!Array.isArray(row.metadata)&&!Object.keys(row.metadata).length);
         if(standard){if(row.quantity||keep.has(id))items.push([id,row.quantity]);continue;}
       }
       const visual=relicVisual(id,row);
@@ -121,7 +121,7 @@
   function blank() { return { version: 3, hextechPending:null, godValleyPending:null, winter:Winter.normalize(), receipts: {}, paused: {}, statPotential: {}, items: Object.fromEntries([...Object.keys(POTIONS),TREASURE_CHEST.id,...cubeEntries.map(([id])=>id),...packEntries.map(([id])=>id),...Winter.ITEMS.map(item=>item.id)].map(id => [id, normalizeItem(id)])), buffs: {}, misses: 0 }; }
   function read() {
     let saved;
-    try { saved = sanitizeSave(JSON.parse(host.localStorage?.getItem(KEY) || 'null')); } catch (_) { saved = null; }
+    try { saved = sanitizeSave(JSON.parse(S.read(KEY) || 'null')); } catch (_) { saved = null; }
     const result = blank();
     if (saved && typeof saved === 'object') {
       const entries = Array.isArray(saved.items) ? saved.items.map(item => [item?.id, item]) : Object.entries(saved.items || {});
@@ -166,7 +166,20 @@
     return changed;
   }
   settle();
-  function persist() { try { host.localStorage?.setItem(KEY, JSON.stringify(host.CloudSaveCodec.compactInventory(data))); host.CloudSaveSystem?.markDirty(); return true; } catch (e) { console.warn('Inventory save unavailable', e); return false; } }
+  function localRecord(source=data){
+    const record=host.CloudSaveCodec.compactInventory(source);
+    // Keep the object shape used by feeding, evolution and portal transactions.
+    // Catalog names/icons/etc. are reconstructed by registerItem on launch.
+    for(const [id,item] of Object.entries(record.items)){
+      if(item.type==='artifact'&&host.ArtifactSystem.validItem(item,id))record.items[id]=host.ArtifactSystem.compact(item);
+      else if(catalogIds.has(id)&&!Object.keys(item.metadata||{}).length)record.items[id]={id,quantity:item.quantity};
+    }
+    for(const key of ['buffs','paused','receipts'])if(!Object.keys(record[key]||{}).length)delete record[key];
+    if(!record.misses)delete record.misses;
+    if(!record.hextechPending)delete record.hextechPending;
+    return record;
+  }
+  function persist() { try { S.write(KEY,localRecord()); host.CloudSaveSystem?.markDirty(); return true; } catch (_) { return false; } }
   persist(); // Migrate in place; card and tower saves are never rewritten here.
   function getItem(id, at = Date.now()) {
     if (!safeId(id) || !hasOwn(data.items, id)) return null;
@@ -262,27 +275,21 @@
     const stats={...data.winter};
     return transactItems(items=>change(items,stats)===true&&Winter.validProgress(stats),receipt,null,stats);
   }
-  function beginGodValley(plan){
+  function draftGodValley(plan,paid){
+    if(paid)return data.godValleyPending?.id===plan.id?{...data,godValleyPending:null}:null;
     const cost=plan.source===Winter.CAPSULE?plan.rows?.length:1;
-    if(data.godValleyPending!=null||!host.GodValleyRewards.validPlan(plan)||quantity(plan.source)<cost)return false;
-    return transactItems(draft=>{
-      draft[plan.source].quantity-=cost;
-      for(const reward of plan.rows){
-        if(reward.kind==='artifact'){
-          if(Object.hasOwn(draft,reward.id))return false;
-          draft[reward.id]=host.ArtifactSystem.createItem(reward.id,reward.roll);
-        }else if(reward.kind==='item'){
-          if(!draft[reward.id]||draft[reward.id].quantity>Number.MAX_SAFE_INTEGER-reward.quantity)return false;
-          draft[reward.id].quantity+=reward.quantity;
-        }
+    if(data.godValleyPending!=null||quantity(plan.source)<cost)return null;
+    const items={...data.items,[plan.source]:{...data.items[plan.source],quantity:quantity(plan.source)-cost}};
+    for(const reward of plan.rows){
+      if(reward.kind==='artifact'){
+        if(Object.hasOwn(items,reward.id))return null;
+        items[reward.id]=host.ArtifactSystem.createItem(reward.id,reward.roll);
+      }else if(reward.kind==='item'){
+        if(!items[reward.id]||items[reward.id].quantity>Number.MAX_SAFE_INTEGER-reward.quantity)return null;
+        items[reward.id]={...items[reward.id],quantity:items[reward.id].quantity+reward.quantity};
       }
-      return true;
-    },null,JSON.parse(JSON.stringify(plan)));
-  }
-  function finishGodValley(id){
-    if(data.godValleyPending?.id!==id)return false;
-    const before=data.godValleyPending;data.godValleyPending=null;
-    if(persist()){revision++;return true;}data.godValleyPending=before;return false;
+    }
+    return {...data,items};
   }
   function getStatPotential(id) { return [...(Potential?.known(id)&&data.statPotential[id]||Potential?.ZERO||[0,0,0,0])]; }
   function rerollPotential(id,which,confirmed=false,random=Math.random) {
@@ -408,5 +415,5 @@
     }
   }
   function reset() { definitions.clear(); catalogIds.clear(); for(const [id,cube] of [...cubeEntries,...packEntries]){definitions.set(id,cube);catalogIds.add(id);} for(const id of Object.keys(POTIONS))catalogIds.add(id); catalogIds.add(TREASURE_CHEST.id); for (const [id, item] of Object.entries(POTIONS)) definitions.set(id, item); definitions.set(TREASURE_CHEST.id,TREASURE_CHEST); data = blank(); revision++; persist(); }
-  host.InventorySystem = Object.freeze({ KEY, TREASURE_CHEST, renderAmount,transactWinter,winterProgress:()=>({...data.winter}),beginGodValley,finishGodValley,get hasGodValleyReceipt(){return data.godValleyPending!=null;},pendingGodValley:()=>data.godValleyPending==null?null:JSON.parse(JSON.stringify(data.godValleyPending)),getStatPotential,rerollPotential,creditWorthiness,buyHextech,settleHextech,pendingHextech:()=>data.hextechPending?JSON.parse(JSON.stringify(data.hextechPending)):null, transactItems, get revision(){return revision;}, flush: persist, reload: () => { data = read(); revision++; settle(); }, configure: options => { bridge = options || {}; }, getDropMultiplier, MAX_KNOWN_DROP_MULTIPLIER, scaleDrop, sanitizeSave, compactForCloud, restoreCloudItems, POTIONS, BATTLE_DROP_IDS, DURATION_MS, SUPER_DURATION_MS, SUPER_BASE, craft, list, activeEffects, getItem, registerItem, quantity, grant, grantOnce, transactOnce, remove, use, multiplier, combatTurnMs, tick, dropChance, potionDropTable, rollVictoryDrop, formatQuantity, renderGrid, reset, getPity: () => data.misses });
+  host.InventorySystem = Object.freeze({ KEY, TREASURE_CHEST, renderAmount,transactWinter,winterProgress:()=>({...data.winter}),draftGodValley,commitGodValley:draft=>{data=draft;revision++;},localRecord,get hasGodValleyReceipt(){return data.godValleyPending!=null;},pendingGodValley:()=>data.godValleyPending==null?null:JSON.parse(JSON.stringify(data.godValleyPending)),getStatPotential,rerollPotential,creditWorthiness,buyHextech,settleHextech,pendingHextech:()=>data.hextechPending?JSON.parse(JSON.stringify(data.hextechPending)):null, transactItems, get revision(){return revision;}, flush: persist, reload: () => { data = read(); revision++; settle(); }, configure: options => { bridge = options || {}; }, getDropMultiplier, MAX_KNOWN_DROP_MULTIPLIER, scaleDrop, sanitizeSave, compactForCloud, restoreCloudItems, POTIONS, BATTLE_DROP_IDS, DURATION_MS, SUPER_DURATION_MS, SUPER_BASE, craft, list, activeEffects, getItem, registerItem, quantity, grant, grantOnce, transactOnce, remove, use, multiplier, combatTurnMs, tick, dropChance, potionDropTable, rollVictoryDrop, formatQuantity, renderGrid, reset, getPity: () => data.misses });
 })(window);

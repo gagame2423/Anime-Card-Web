@@ -37,10 +37,10 @@
  }
  function validWeeklySave(v){return record(v)&&v.version===1&&v.pending===null;}
  function recoverWeekly(){
-  try{const journal=JSON.parse(host.localStorage.getItem(WEEKLY_KEY)||'null');if(journal?.pending){
+  try{const journal=JSON.parse(host.LocalSaveSystem.read(WEEKLY_KEY)||'null');if(journal?.pending){
     const pending=journal.pending;if(journal.version!==1||typeof pending.items!=='string'||typeof pending.infinity!=='string'||!validSave(JSON.parse(pending.infinity))||!record(JSON.parse(pending.items).items))throw Error('Invalid weekly reward journal.');
-    host.localStorage.setItem(host.InventorySystem.KEY,pending.items);host.localStorage.setItem(KEY,pending.infinity);host.InventorySystem.reload();
-   }host.localStorage.setItem(WEEKLY_KEY,JSON.stringify({version:1,pending:null}));return true;
+    host.LocalSaveSystem.write(host.InventorySystem.KEY,pending.items);host.localStorage.setItem(KEY,pending.infinity);host.InventorySystem.reload();
+   }host.LocalSaveSystem.write(WEEKLY_KEY,JSON.stringify({version:1,pending:null}));return true;
   }catch(_){return false;}
  }
  const weeklyRecovered=recoverWeekly();
@@ -54,15 +54,21 @@
  function settleLocalWeek(){
   if(blocked)return false;
   try{
-   const bundle={storage:{[KEY]:JSON.parse(JSON.stringify(data)),[host.InventorySystem.KEY]:JSON.parse(host.localStorage.getItem(host.InventorySystem.KEY)||'null')}};
+   const bundle={storage:{[KEY]:JSON.parse(JSON.stringify(data)),[host.InventorySystem.KEY]:JSON.parse(host.LocalSaveSystem.read(host.InventorySystem.KEY)||'null')}};
    const plan=prepareSave(bundle);if(!plan.changed)return true;
+   // A new week without a payout only changes Infinity metadata. Do not
+   // open an inventory journal or block the account when no items moved.
+   if(!plan.reward){
+    host.LocalSaveSystem.write(KEY,plan.bundle.storage[KEY]);data=plan.bundle.storage[KEY];
+    host.CloudSaveSystem?.markDirty();return true;
+   }
    const pending={items:JSON.stringify(plan.bundle.storage[host.InventorySystem.KEY]),infinity:JSON.stringify(plan.bundle.storage[KEY])};
-   host.localStorage.setItem(WEEKLY_KEY,JSON.stringify({version:1,pending}));
-   host.localStorage.setItem(host.InventorySystem.KEY,pending.items);host.localStorage.setItem(KEY,pending.infinity);
-   host.localStorage.setItem(WEEKLY_KEY,JSON.stringify({version:1,pending:null}));
+   host.LocalSaveSystem.write(WEEKLY_KEY,JSON.stringify({version:1,pending}));
+   host.LocalSaveSystem.write(host.InventorySystem.KEY,pending.items);host.localStorage.setItem(KEY,pending.infinity);
+   host.LocalSaveSystem.write(WEEKLY_KEY,JSON.stringify({version:1,pending:null}));
    data=plan.bundle.storage[KEY];host.InventorySystem.reload();host.CloudSaveSystem?.markDirty();bridge.onReward?.();return true;
   }catch(error){
-   try{const pending=JSON.parse(host.localStorage.getItem(WEEKLY_KEY)||'null');if(pending?.pending)blocked=true;}catch(_){blocked=true;}
+   try{const pending=JSON.parse(host.LocalSaveSystem.read(WEEKLY_KEY)||'null');if(pending?.pending)blocked=true;}catch(_){blocked=true;}
    host.console?.warn('Local weekly reward remains pending:',error.message);return false;
   }
  }

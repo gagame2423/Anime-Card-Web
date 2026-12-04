@@ -20,8 +20,9 @@
  function readMeta(){try{const saved=JSON.parse(host.localStorage.getItem(META_KEY)||'null');if(saved?.version===1&&(saved.uid===null||typeof saved.uid==='string')&&Number.isSafeInteger(saved.revision)&&saved.revision>=0&&typeof saved.digest==='string'&&typeof saved.dirty==='boolean')meta={...freshMeta(),...saved,autoSync:typeof saved.autoSync==='boolean'?saved.autoSync:Boolean(saved.uid)};}catch(_){}}
  function saveMeta(){try{host.localStorage.setItem(META_KEY,JSON.stringify(meta));return true;}catch(_){return false;}}
  function recoverRestore(){
-  try{const record=JSON.parse(host.localStorage.getItem(RESTORE_KEY)||'null');if(!record)return true;if(record.version!==1||!object(record.previous)||Object.keys(record.previous).some(key=>!(key.startsWith('anime_card_rng_')||key==='animeCardRngSave_v1')))throw Error('Invalid restore journal.');
-   for(const[key,value]of Object.entries(record.previous)){if(value===null)host.localStorage.removeItem(key);else if(typeof value==='string')host.localStorage.setItem(key,value);else throw Error('Invalid restore record.');}host.localStorage.removeItem(RESTORE_KEY);return true;
+  try{const record=JSON.parse(host.LocalSaveSystem.read(RESTORE_KEY)||'null');if(!record)return true;if(record.version!==1||!object(record.previous)||Object.keys(record.previous).some(key=>!(key.startsWith('anime_card_rng_')||key==='animeCardRngSave_v1')))throw Error('Invalid restore journal.');
+   if(Object.values(record.previous).some(value=>value!==null&&typeof value!=='string'))throw Error('Invalid restore record.');
+   host.LocalSaveSystem.restore(record.previous);host.localStorage.removeItem(RESTORE_KEY);return true;
   }catch(_){recoveryBlocked=true;return false;}
  }
  const recovered=recoverRestore();readMeta();

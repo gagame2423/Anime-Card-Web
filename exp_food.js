@@ -15,12 +15,12 @@
  function validSave(record){return record?.version===1&&record.pending===null;}
  function recover(){
   try{
-   const saved=JSON.parse(host.localStorage.getItem(KEY)||'null');
+   const saved=JSON.parse(host.LocalSaveSystem.read(KEY)||'null');
    if(saved?.pending){const p=saved.pending;
     if(saved.version!==1||typeof p.mainBefore!=='string'||typeof p.itemsBefore!=='string'||!JSON.parse(p.mainBefore)?.schemaVersion||!JSON.parse(p.itemsBefore)?.items)throw Error('Invalid feeding recovery record.');
-    host.localStorage.setItem(MAIN_KEY,p.mainBefore);host.localStorage.setItem(host.InventorySystem.KEY,p.itemsBefore);host.InventorySystem.reload();
+    host.LocalSaveSystem.commit({[MAIN_KEY]:p.mainBefore,[host.InventorySystem.KEY]:p.itemsBefore});host.InventorySystem.reload();
    }
-   host.localStorage.setItem(KEY,JSON.stringify({version:1,pending:null}));blocked=false;return true;
+   host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending:null}));blocked=false;return true;
   }catch(error){blocked=true;return false;}
  }
  function amountOf(n){return Number.isSafeInteger(n)&&n>=0?n:0;}
@@ -35,9 +35,9 @@
   try{
    const plan=bridge.prepare(id,rows,budget(rows,bridge.expMultiplier?.(id)));
    const pending={mainBefore:plan.mainBefore,itemsBefore:plan.itemsBefore};
-   host.localStorage.setItem(KEY,JSON.stringify({version:1,pending}));
-   host.localStorage.setItem(host.InventorySystem.KEY,plan.itemsAfter);host.localStorage.setItem(MAIN_KEY,plan.mainAfter);
-   host.localStorage.setItem(KEY,JSON.stringify({version:1,pending:null}));
+   host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending}));
+   host.LocalSaveSystem.commit({[MAIN_KEY]:plan.mainAfter,[host.InventorySystem.KEY]:plan.itemsAfter});
+   host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending:null}));
    host.InventorySystem.reload();try{bridge.onCommit?.();}catch(error){host.console?.warn('Feeding saved; UI refresh failed.',error);}
    return{ok:true,...plan.result,message:'+'+plan.result.gained.toLocaleString('en-US')+' EXP · Lvl '+plan.result.level+'/'+host.CardLevelSystem.MAX_LEVEL};
   }catch(error){const restored=recover();if(restored)bridge.onCommit?.();return{ok:false,message:restored?'Unable to feed: '+error.message+' Food and EXP preserved.':'Storage unavailable. Reload to recover feeding before continuing.'};}

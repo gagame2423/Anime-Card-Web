@@ -1,74 +1,179 @@
 /* Silent Night Delivery: room geometry, guard perception and four Santa skills. */
 (function(host){
  'use strict';
- const G=host.ChristmasMinigames,{W,H,clamp,near,heading,circle,rounded,text,tree,gift,portrait,pop,floaters,particles,snowfall}=G;
- const walls=[
-  [61,53,778,7],[61,487,778,7],[61,53,7,441],[832,53,7,441],
-  [317,60,8,69],[317,181,8,89],[317,270,8,92],[317,413,8,74],
-  [575,60,8,93],[575,203,8,67],[575,270,8,113],[575,435,8,52],
-  [68,267,85,8],[206,267,224,8],[482,267,165,8],[700,267,132,8]
+ const G=host.ChristmasMinigames,{W,H,clamp,near,heading,circle,rounded,text,tree,gift,guideArrow,portrait,pop,floaters,particles,snowfall}=G;
+ const layouts=[
+   {name:'Pine Lodge',x:[68,314,574,832],y:[60,270,487],grid:['ABC','DEF'],home:'A',gifts:'BDF'},
+   {name:'Holly Hall',x:[68,288,531,832],y:[60,218,321,487],grid:['ABC','HHH','DEF'],home:'C',gifts:'ABDE'},
+   {name:'Frostwood Inn',x:[68,344,587,832],y:[60,204,345,487],grid:['AAB','CDB','CEF'],home:'A',gifts:'BCDEF'},
+   {name:'Candlewick Cottage',x:[68,309,552,832],y:[60,237,349,487],grid:['AAH','BCH','DEF'],home:'E',gifts:'ABCF'},
+   {name:'Bell Tower Manor',x:[68,257,438,625,832],y:[60,203,346,487],grid:['AHBC','DHHC','DEFC'],home:'D',gifts:'ABCEF'}
  ];
- const doors=[
-  {id:'d1',x:153,y:267,w:53,h:8},{id:'d2',x:430,y:267,w:52,h:8},{id:'d3',x:647,y:267,w:53,h:8},
-  {id:'d4',x:317,y:129,w:8,h:52},{id:'d5',x:575,y:153,w:8,h:50},{id:'d6',x:317,y:362,w:8,h:51},{id:'d7',x:575,y:383,w:8,h:52}
- ];
- const cover=[[235,80,58,35],[372,202,60,30],[635,86,92,36],[94,430,57,32],[434,323,61,34],[742,396,64,48]];
- const shadows=[[77,102,53,85],[230,202,77,54],[340,68,76,48],[588,199,75,58],[76,293,56,88],[475,430,85,42],[687,289,87,46],[740,449,83,27]];
- const rooms=[[68,60,249,207],[326,60,249,207],[583,60,249,207],[68,275,249,211],[326,275,249,211],[583,275,249,211]];
- const treePositions=[[238,221],[506,96],[774,218],[268,454],[374,453],[804,319]];
- const circuit=[
-  {kind:'Family',path:[[157,123],[267,152],[263,180],[166,194]]},{kind:'Kid',path:[[365,143],[520,132],[515,229],[353,231]]},
-  {kind:'Dog',path:[[639,144],[774,143],[783,248],[604,247]]},{kind:'Kid',path:[[154,312],[282,317],[277,432],[164,453]],sleep:2},
-  {kind:'Family',path:[[359,311],[545,312],[539,448],[411,462]],sleep:3},{kind:'Dog',path:[[625,326],[719,346],[791,456],[628,445]],sleep:4}
- ];
+ const tones=['#513830','#443631','#503a32','#493836','#454036','#483846','#525044'];
  function inside(p,r,pad=0){return p.x>r[0]-pad&&p.y>r[1]-pad&&p.x<r[0]+r[2]+pad&&p.y<r[1]+r[3]+pad;}
  const center=d=>({x:d.x+d.w/2,y:d.y+d.h/2});
  const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
- // Use a segment/rectangle test for both view obstruction and cover.
- function ray(a,b,r) {
-   let t0=0,t1=1;
-   for(let i=0;i<2;i++){
-     const q=i?'y':'x',delta=b[q]-a[q];
-     if(Math.abs(delta)<.001){if(a[q]<r[i]||a[q]>r[i]+r[i+2])return false;continue;}
-     const x=(r[i]-a[q])/delta,y=(r[i]+r[i+2]-a[q])/delta;
-     t0=Math.max(t0,Math.min(x,y));t1=Math.min(t1,Math.max(x,y));if(t0>t1)return false;
+ function floorplan(def,index){
+   const cells=[],gates=[],walls=[[61,53,778,7],[61,487,778,7],[61,53,7,441],[832,53,7,441]],cover=[],shadows=[],rooms=new Map();
+   function partition(room,adj,x,y,length,vertical){
+     if(room===adj)return;
+     const aperture=54,edge=Math.round((length-aperture)/2);
+     if(vertical)walls.push([x-4,y,8,edge],[x-4,y+edge+aperture,8,length-edge-aperture]);
+     else walls.push([x,y-4,edge,8],[x+edge+aperture,y-4,length-edge-aperture,8]);
+     const a=vertical?[x-4,y+edge,8,aperture]:[x+edge,y-4,aperture,8];
+     gates.push({room,adj,x:a[0],y:a[1],w:a[2],h:a[3],a});
    }
-   return t1>.005&&t0<.998;
+   def.grid.forEach((row,j)=>[...row].forEach((label,i)=>{
+     const x=def.x[i],y=def.y[j],w=def.x[i+1]-x,h=def.y[j+1]-y;
+     cells.push([label,x,y,w,h]);
+     if(!rooms.has(label)){
+       const color=tones[(rooms.size+index)%tones.length],point=(a,b)=>({x:x+w*a,y:y+h*b});
+       rooms.set(label,{color,anchor:point(.35,.47),gift:point(.30,.56),chimney:point(.26,.26),key:point(.46,.77)});
+     }
+     if(i)partition(label,row[i-1],x,y,h,true);
+     if(j)partition(label,def.grid[j-1][i],x,y,w,false);
+     const flip=(i+j+index)%2,y0=flip?.14:.71;
+     cover.push([x+w*.62,y+h*y0,Math.min(76,w*.24),Math.min(36,h*.16)]);
+     shadows.push([x+w*.10,y+h*(flip?.67:.18),Math.min(86,w*.39),Math.min(46,h*.25)]);
+   }));
+   return {...def,rooms,cells,gates,walls,cover,shadows};
  }
- function create({random,has,image,cue}){
-   const snow=particles(random,57),p={x:122,y:91},chimney={x:122,y:91},tracks=[],rings=[],floats=[];
+ const houses=layouts.map(floorplan);
+ function connected(rooms,gates){
+   const visited=new Set([rooms.keys().next().value]),todo=[...visited];
+   for(let i=0;i<todo.length;i++)for(const d of gates){
+     if(d.locked)continue;
+     const other=d.room===todo[i]?d.adj:d.adj===todo[i]?d.room:null;
+     if(other&&!visited.has(other)){visited.add(other);todo.push(other);}
+   }
+   return visited.size===rooms.size;
+ }
+ // Clip sight rays to walls and furniture. The same swept clearance
+ // query keeps navigation waypoints off the corners of a doorway.
+ function rayLength(x,y,dx,dy,max,rectangles,pad=0){
+   let best=max;
+   for(const r of rectangles){
+     const left=r[0]-pad,top=r[1]-pad,right=r[0]+r[2]+pad,bottom=r[1]+r[3]+pad;
+     if((Math.abs(dx)<1e-7&&(x<left||x>right))||(Math.abs(dy)<1e-7&&(y<top||y>bottom)))continue;
+     const ax=Math.abs(dx)<1e-7?0:(left-x)/dx,bx=Math.abs(dx)<1e-7?best:(right-x)/dx;
+     const ay=Math.abs(dy)<1e-7?0:(top-y)/dy,by=Math.abs(dy)<1e-7?best:(bottom-y)/dy;
+     const enter=Math.max(Math.min(ax,bx),Math.min(ay,by)),exit=Math.min(Math.max(ax,bx),Math.max(ay,by),best);
+     if(exit>=.01&&enter<=exit)best=Math.min(best,Math.max(0,enter));
+   }
+   return best;
+ }
+ function create({random,has,image,cue,reduce=false}){
+   const snow=particles(random,57),p={x:0,y:0},tracks=[],rings=[],floats=[];
    let stage=0,t=0,level=1,alarm=0,candy=0,clears=0,collected=0,keyCount=0,ending='',habit=0,take=has('takedown')?1:0;
    let nextStep=0,nextSound=0,sneak=false,facing=0,cloak=0,lastAlert=-10,cookie=null,trees=[],keys=[],guards=[],gates=[],solids=[],lastPaint=0;
+   let layout=null,chimney=null,bag=[];
+   const STEP=16,COLS=Math.ceil(W/STEP),ROWS=Math.ceil(H/STEP),N=COLS*ROWS;
+   const grid=Array.from({length:N},(_,i)=>({x:(i%COLS+.5)*STEP,y:(Math.floor(i/COLS)+.5)*STEP}));
+   const free=new Uint8Array(N),parent=new Int16Array(N),queue=new Int16Array(N);
+   let navVersion=0;
    const cds={cookie:0,bell:0,cloak:0,interact:0};
    const notice=(s,color)=>pop(floats,p.x,p.y-29,s,color);
+   function chooseHouse(){
+     if(!bag.length){
+       bag=houses.slice();
+       for(let i=bag.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}
+       if(bag.at(-1)===layout)[bag[0],bag[bag.length-1]]=[layout,bag[0]];
+     }
+     return bag.pop();
+   }
    function building(){
-     stage++;alarm=0;level=1;keyCount=0;nextSound=t+.5;
+     stage++;layout=chooseHouse();alarm=0;level=1;keyCount=0;nextSound=t+.5;
+     chimney=layout.rooms.get(layout.home).chimney;
      p.x=chimney.x;p.y=chimney.y;facing=.55;cookie=null;
-     const offset=(stage-1)%3;
-     trees=treePositions.map(([x,y],i)=>({x,y,past:false,room:i}));collected=0;
-     keys=[{x:219,y:88},{x:792,y:92},{x:360,y:425}];
-     if(offset===1)keys=[{x:210,y:83},{x:634,y:231},{x:110,y:392}];
-     if(offset===2)keys=[{x:264,y:233},{x:785,y:116},{x:528,y:416}];
-     gates=doors.map((d,i)=>({...d,locked:((i+offset*2)%7===1||(i+offset*2)%7===4),a:[d.x,d.y,d.w,d.h]}));rebuild();
-     guards=circuit.map((definition,i)=>{
-       const path=definition.path.map(([x,y])=>({x,y}));
-       if((stage%2===0)!==(random()<.22))path.reverse();
-       const at=(stage+i)%path.length,spot=path[at];
-       return {...spot,id:i,kind:definition.kind,path,next:(at+1)%path.length,angle:heading(spot,path[(at+1)%path.length]),wake:definition.sleep||1,asleep:0,ignore:0,dead:false};
+     trees=[...layout.gifts].map(id=>({...layout.rooms.get(id).gift,past:false}));collected=0;
+     const names=[...layout.rooms.keys()].filter(id=>id!==layout.home);
+     keys=[layout.rooms.get(layout.home).key,...names.filter((_,i)=>i%2===stage%2).slice(0,2).map(id=>layout.rooms.get(id).key)];
+     gates=layout.gates.map(d=>({...d,locked:false}));
+     const first=Math.floor(random()*gates.length);
+     for(let i=0,n=0;i<gates.length&&n<2;i++){
+       const door=gates[(i+first)%gates.length];door.locked=true;
+       if(connected(layout.rooms,gates))n++;else door.locked=false;
+     }
+     rebuild();
+     guards=['Family','Kid','Dog','Kid','Family','Dog'].map((kind,i)=>{
+       const visitNames=[names[i%names.length],names[(i+2)%names.length],names[(i+3)%names.length],i%2?layout.home:names[(i+1)%names.length]];
+       if(random()<.5)[visitNames[1],visitNames[2]]=[visitNames[2],visitNames[1]];
+       const visits=[...new Set(visitNames)].map(id=>layout.rooms.get(id).anchor),pos=visits[0];
+       const offset=i>=names.length?21:0;
+       return {...pos,x:pos.x+offset,y:pos.y+offset*.5,id:i,kind,visits,next:1,angle:heading(pos,visits[1]),wake:[1,1,2,2,3,4][i],
+         asleep:0,dead:false,route:[],routeGoal:null,routeVersion:-1,look:0,linger:0};
      });
      tracks.length=rings.length=0;
    }
-   function rebuild(){solids=[...walls,...cover,...gates.filter(d=>d.locked).map(d=>d.a)];}
+   function rebuild(){
+     solids=[...layout.walls,...layout.cover,...gates.filter(d=>d.locked).map(d=>d.a)];
+     for(let i=0;i<N;i++)free[i]=Number(!solids.some(r=>inside(grid[i],r,13)));
+     navVersion++;
+   }
    function slide(unit,dx,dy,r=12) {
      unit.x+=dx;if(solids.some(a=>inside(unit,a,r)))unit.x-=dx;
      unit.y+=dy;if(solids.some(a=>inside(unit,a,r)))unit.y-=dy;
    }
-   function see(a,b){return !solids.some(rect=>ray(a,b,rect));}
+   function see(a,b,pad=0){
+     const x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y);
+     return d<1||rayLength(a.x,a.y,x/d,y/d,d,solids,pad)>=d-.05;
+   }
+   function cell(point){
+     const x=Math.floor(point.x/STEP),y=Math.floor(point.y/STEP);
+     let best=-1,dist=Infinity;
+     for(let j=Math.max(0,y-2);j<=Math.min(ROWS-1,y+2);j++)for(let i=Math.max(0,x-2);i<=Math.min(COLS-1,x+2);i++){
+       const id=j*COLS+i,d=G.distances(grid[id],point);
+       if(free[id]&&d<dist&&see(point,grid[id],9)){best=id;dist=d;}
+     }
+     return best;
+   }
+   function pathTo(unit,target){
+     if(see(unit,target,13))return [target];
+     const start=cell(unit),end=cell(target);if(start<0)return [];
+     parent.fill(-2);parent[start]=-1;queue[0]=start;
+     let tail=1,best=start,dist=G.distances(grid[start],target);
+     for(let head=0;head<tail;head++){
+       const at=queue[head],x=at%COLS;
+       const d=G.distances(grid[at],target);
+       if(d<dist){best=at;dist=d;}
+       if(at===end){best=at;break;}
+       for(const next of [x>0?at-1:-1,x<COLS-1?at+1:-1,at-COLS,at+COLS]){
+         if(next<0||next>=N||!free[next]||parent[next]!==-2)continue;
+         parent[next]=at;queue[tail++]=next;
+       }
+     }
+     const points=[];
+     for(let at=best;at>=0;at=parent[at])points.push(grid[at]);
+     points.reverse();
+     if(see(points.at(-1),target,13))points.push(target);
+     if(near(unit,points[0],7))points.shift();
+     return points;
+   }
+   function patrol(guard,dt){
+     const lure=cookie&&near(guard,cookie,220)&&(guard.routeGoal===cookie||see(guard,cookie))?cookie:null;
+     const investigate=lure||(guard.listen>t?guard.investigate:null),goal=investigate||guard.visits[guard.next];
+     if(!investigate&&guard.linger>t){guard.angle=guard.look+Math.sin((guard.linger-t)*6.5)*.59;return;}
+     if(guard.routeGoal!==goal||guard.routeVersion!==navVersion){
+       guard.routeGoal=goal;guard.routeVersion=navVersion;guard.route=pathTo(guard,goal);guard.way=0;
+     }
+     const path=guard.route;
+     while(guard.way<path.length&&near(guard,path[guard.way],4))guard.way++;
+     if(guard.way>=path.length){
+       if(!investigate){
+         guard.look=guard.angle;guard.linger=t+.4+random()*.55;guard.next=(guard.next+1)%guard.visits.length;guard.routeGoal=null;
+       }else guard.angle+=dt*.88;
+       return;
+     }
+     const point=path[guard.way],a=heading(guard,point),speed=(guard.kind==='Dog'?79:guard.kind==='Kid'?67:57)+6*(level-1)+8*Math.sqrt(stage-1);
+     guard.angle+=wrap(a-guard.angle)*Math.min(1,dt*9);
+     const step=Math.min(speed*dt,Math.hypot(point.x-guard.x,point.y-guard.y));
+     slide(guard,Math.cos(a)*step,Math.sin(a)*step,10);
+   }
    function danger(value){
      alarm=Math.max(0,alarm+value);const newLevel=Math.min(5,1+Math.floor(alarm));
      if(newLevel>level){
        level=newLevel;
-       const seal=gates.filter(d=>!d.locked&&!inside(p,d.a,19));
+       const seal=gates.filter(d=>!d.locked&&!inside(p,d.a,19)&&!guards.some(g=>inside(g,d.a,13)));
        if(level<5&&seal.length){seal[(stage+level)%seal.length].locked=true;rebuild();}
        cue('status_apply');notice(level===5?'LOCKDOWN':'Danger '+level+' · gate locked','#ffc4b6');
      }
@@ -78,7 +183,11 @@
      if(t<cds.interact)return;
      cds.interact=t+.22;
      const target=trees.find(v=>!v.past&&near(p,v,47)&&see(p,v));
-     if(target){target.past=true;collected++;cue('card_equip');notice((collected===trees.length?'All gifts delivered. Return to the chimney.':collected+'/'+trees.length+' gifts'));return;}
+     if(target){
+       target.past=true;collected++;candy+=5;cue('card_equip');
+       notice(collected===trees.length?'All gifts delivered · Find the EXIT':'+5 Candy Canes · '+collected+'/'+trees.length);
+       return;
+     }
      const door=gates.find(d=>d.locked&&near(p,center(d),41));
      if(door){
        door.locked=false;if(keyCount)keyCount--;else danger(.19);
@@ -86,8 +195,8 @@
      }
      if(near(p,chimney,42)){
        if(collected!==trees.length){notice('Deliver every gift first');return;}
-       const earned=Math.floor((trees.length*5+22)*(has('charity')?1.25:1));
-       candy+=earned;clears++;cue('victory');notice('Escape! +'+earned+' Candy Canes');habit=t+2.7;return;
+       const earned=22+(has('charity')?Math.floor((22+trees.length*5)*.25):0);
+       candy+=earned;clears++;cue('victory');notice('Escape bonus · +'+earned+' Candy Canes');habit=t+2.7;return;
      }
      notice('Move closer to a gate, tree, or chimney');
    }
@@ -116,7 +225,7 @@
      if(ending)return;t+=dt;lastPaint=dt;
      if(habit){if(t>=habit){habit=0;building();}return;}
      perform(input);if(ending||habit)return;
-     const dark=shadows.some(a=>inside(p,a)),inCloak=t<cloak,soft=sneak||input.held.has('ShiftLeft')||input.held.has('ShiftRight')||inCloak;
+     const dark=layout.shadows.some(a=>inside(p,a)),inCloak=t<cloak,soft=sneak||input.held.has('ShiftLeft')||input.held.has('ShiftRight')||inCloak;
      let {x,y}=input;const active=Math.hypot(x,y);
      if(active>.05){
        facing=Math.atan2(y,x);const rate=(inCloak?258:soft?104:186)*(has('ghost')&&dark?1.4:1);
@@ -134,13 +243,7 @@
      let seen=false;
      for(const guard of guards){
        if(guard.dead||guard.wake>level||guard.asleep>t)continue;
-       const lure=cookie&&near(guard,cookie,220)&&see(guard,cookie)?cookie:null;
-       const path=lure||(guard.listen>t?guard.investigate:null)||guard.path[guard.next];
-       if(near(guard,path,10)&&path===guard.path[guard.next])guard.next=(guard.next+1)%guard.path.length;
-       if(!near(guard,path,8)){
-         const a=heading(guard,path),speed=(guard.kind==='Dog'?79:guard.kind==='Kid'?67:57)+6*(level-1)+8*Math.sqrt(stage-1);
-         guard.angle=a;slide(guard,Math.cos(a)*speed*dt,Math.sin(a)*speed*dt,10);
-       }else guard.angle+=dt*.85;
+       patrol(guard,dt);
        const a=guard.angle+Math.sin(t*1.35+guard.id)*.34,range=(guard.kind==='Dog'?126:170)*(has('cunning')?.75:1)*(1+.065*(level-1)),ang=Math.abs(wrap(heading(guard,p)-a));
        if(has('ghost')&&guard.kind==='Dog')continue;
        if(near(p,guard,21)||(!inCloak&&!dark&&ang<.43&&near(p,guard,range)&&see(guard,p))){
@@ -157,19 +260,21 @@
      for(let i=0;i<12;i++){tree(ctx,20+(i%2)*858,40+i*45,26,false);}
      snowfall(ctx,snow,t,17);
      rounded(ctx,53,43,794,460,14,'#0c151b','#ddae7c');
-     for(const [i,[x,y,w,h]] of rooms.entries()){
-       ctx.fillStyle=['#573830','#4c3631','#503a32','#493836','#4b3d36','#483846'][i];ctx.fillRect(x,y,w,h);
+     for(const [label,x,y,w,h] of layout.cells){
+       ctx.fillStyle=layout.rooms.get(label).color;ctx.fillRect(x,y,w,h);
        ctx.strokeStyle='#dab88028';ctx.lineWidth=1;
        for(let yy=y+13;yy<y+h;yy+=16){ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+w,yy);ctx.stroke();}
      }
-     for(const [x,y,w,h] of shadows)rounded(ctx,x,y,w,h,6,'#172c4bcf','#6588b380');
-     for(const [x,y,w,h] of cover){rounded(ctx,x,y+4,w,h,6,'#121923b8');rounded(ctx,x,y,w,h,6,'#9a7262','#c9a38b');rounded(ctx,x+6,y+5,w-12,h-10,4,'#6d5354');}
-     for(const [x,y,w,h] of walls){ctx.fillStyle='#272330';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#af84795a';ctx.strokeRect(x+.5,y+.5,w-1,h-1);}
+     for(const [x,y,w,h] of layout.shadows)rounded(ctx,x,y,w,h,6,'#172c4bcf','#6588b380');
+     for(const [x,y,w,h] of layout.cover){rounded(ctx,x,y+4,w,h,6,'#121923b8');rounded(ctx,x,y,w,h,6,'#9a7262','#c9a38b');rounded(ctx,x+6,y+5,w-12,h-10,4,'#6d5354');}
+     for(const [x,y,w,h] of layout.walls){ctx.fillStyle='#272330';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#af84795a';ctx.strokeRect(x+.5,y+.5,w-1,h-1);}
      for(const d of gates){
        ctx.fillStyle=d.locked?'#7f4347':'#e6b87e6e';ctx.fillRect(d.x,d.y,d.w,d.h);
        if(d.locked){const c=center(d);text(ctx,'◆',c.x,c.y,12,'#ffdb86','center');}
      }
-     rounded(ctx,95,66,54,31,5,'#371f25','#ffa886');rounded(ctx,102,73,40,23,3,'#fa915a');text(ctx,'CHIMNEY',122,111,10,'#ffe6ae','center');
+     const exit=collected===trees.length;
+     rounded(ctx,chimney.x-27,chimney.y-16,54,31,5,'#371f25',exit?'#ffe394':'#ffa886');rounded(ctx,chimney.x-20,chimney.y-9,40,23,3,'#fa915a');
+     text(ctx,'CHIMNEY',chimney.x,chimney.y+26,12,'#ffe6ae','center');
      for(const v of trees)if(visible(v)){tree(ctx,v.x,v.y,31);if(v.past)gift(ctx,v.x+9,v.y+20,14);else text(ctx,'◇',v.x,v.y-30,14,'#fcdb83','center');}
      for(const k of keys)if(visible(k)){circle(ctx,k.x,k.y,9,'#926343','#ffdf89');text(ctx,'⚿',k.x,k.y,15,'#fff5ba','center');}
      for(const step of tracks){ctx.save();ctx.translate(step.x,step.y);ctx.rotate(step.a);ctx.globalAlpha=(1-(t-step.t)/3.1)*.61;ctx.fillStyle='#fff9ee';ctx.fillRect(-4,-7,8,3);ctx.fillRect(1,4,8,3);ctx.restore();}
@@ -182,9 +287,8 @@
          // Clip each ray to the first obstacle: striped cones communicate the
          // same field of view the guard actually uses.
          for(let j=0;j<=12;j++){
-           const θ=a-.43+j*.86/12;let d=12;
-           for(;d<r;d+=7){const endpoint={x:g.x+Math.cos(θ)*d,y:g.y+Math.sin(θ)*d};if(solids.some(b=>inside(endpoint,b)))break;}
-           d=Math.min(d,r);ctx.lineTo(g.x+Math.cos(θ)*d,g.y+Math.sin(θ)*d);
+           const angle=a-.43+j*.86/12,dx=Math.cos(angle),dy=Math.sin(angle),d=rayLength(g.x,g.y,dx,dy,r,solids);
+           ctx.lineTo(g.x+dx*d,g.y+dy*d);
          }
          ctx.closePath();fillCone(ctx,g,r);ctx.restore();
        }
@@ -193,7 +297,8 @@
        if(g.dead||sleepy)text(ctx,g.dead?'×':'Zzz',g.x,g.y-20,12,'#c7d9fe','center');
        else {const nx=g.x+Math.cos(g.angle)*9,ny=g.y+Math.sin(g.angle)*9;circle(ctx,nx,ny,3,'#fff4df');}
      }
-     if(shadows.some(a=>inside(p,a))||t<cloak)ctx.globalAlpha=.65;
+     if(exit&&!habit)guideArrow(ctx,chimney.x,chimney.y,'EXIT · SPACE / ACTION',t,reduce);
+     if(layout.shadows.some(a=>inside(p,a))||t<cloak)ctx.globalAlpha=.65;
      portrait(ctx,image,p.x,p.y,14,t<cloak?'#b6e9ff':'#ffe5aa');ctx.globalAlpha=1;
      rounded(ctx,64,503,247,28,6,'#141723b0','#aa655d');
      for(let i=1;i<=5;i++)rounded(ctx,75+(i-1)*31,511,23,11,2,i<=level?'#e66768':'#3b4052');
@@ -206,8 +311,8 @@
      for(let n=-r*2;n<r*2;n+=10){ctx.beginPath();ctx.moveTo(g.x+n,g.y-r);ctx.lineTo(g.x+n+2*r,g.y+r);ctx.stroke();}
    }
    building();
-   return {update,draw,hud:()=>({primary:'House '+stage,secondary:'Danger '+level+' / 5',goal:collected+'/'+trees.length+' gifts',value:candy,
-     controls:{cookie:Math.max(0,cds.cookie-t),bell:Math.max(0,cds.bell-t),cloak:Math.max(0,cds.cloak-t),sneak:sneak?'ON':'',takedown:take?1:false},announce:habit?'Delivery complete. Next house shortly.':ending}),
+   return {update,draw,hud:()=>({primary:layout.name,secondary:'House '+stage+' · Danger '+level+' / 5',goal:collected===trees.length?'Return to the chimney':collected+'/'+trees.length+' gifts',value:candy,
+     controls:{cookie:Math.max(0,cds.cookie-t),bell:Math.max(0,cds.bell-t),cloak:Math.max(0,cds.cloak-t),sneak:sneak?'ON':'',takedown:take?1:false},announce:habit?'Delivery complete. Next house shortly.':ending||(collected===trees.length?'Return to the glowing chimney and press Space / Action.':'')}),
      get done(){return ending;},result:()=>({candy,clears,completed:clears>0,reason:ending||'Returned to the lodge'})};
  }
  G.register('silent-night',create);

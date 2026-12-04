@@ -7,9 +7,9 @@
  let bridge={},busy=false,blocked=false,toastTimer=null;
  function validSave(value){return Boolean(value&&value.version===1&&value.pending===null);}
  function recover(){
-  try{const data=JSON.parse(host.localStorage.getItem(KEY)||'null');
-   if(data?.pending){const p=data.pending;if(data.version!==1||!wallets.has(p.key)||typeof p.before!=='string'||typeof p.items!=='string')throw Error('Invalid shop recovery record.');JSON.parse(p.before);JSON.parse(p.items);host.localStorage.setItem(p.key,p.before);host.localStorage.setItem(ITEMS,p.items);}
-   host.localStorage.setItem(KEY,JSON.stringify({version:1,pending:null}));blocked=false;return true;
+  try{const data=JSON.parse(host.LocalSaveSystem.read(KEY)||'null');
+   if(data?.pending){const p=data.pending;if(data.version!==1||!wallets.has(p.key)||typeof p.before!=='string'||typeof p.items!=='string')throw Error('Invalid shop recovery record.');JSON.parse(p.before);JSON.parse(p.items);host.localStorage.setItem(p.key,p.before);host.LocalSaveSystem.write(ITEMS,p.items);}
+   host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending:null}));blocked=false;return true;
   }catch(_){blocked=true;return false;}
  }
  recover();
@@ -34,13 +34,13 @@
  function purchase({key,id,cost,balance,count=1,setBalance}){
   if(busy||blocked||bridge.canAct?.()===false){notify('Finish the current action before purchasing.');return false;}
   const order=plan(balance,cost,id,count);if(!order.quantity){notify(order.message);return false;}
-  const before=host.localStorage.getItem(key),items=host.localStorage.getItem(ITEMS);
+  const before=host.localStorage.getItem(key),items=host.LocalSaveSystem.read(ITEMS);
   if(!wallets.has(key)||before===null||items===null){notify('Unable to save this purchase.');return false;}
   busy=true;
   try{
-   host.localStorage.setItem(KEY,JSON.stringify({version:1,pending:{key,before,items}}));
+   host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending:{key,before,items}}));
    if(setBalance(balance-order.total)!==true||!host.InventorySystem.grant(id,order.quantity))throw Error('Unable to save purchase.');
-   host.localStorage.setItem(KEY,JSON.stringify({version:1,pending:null}));host.CloudSaveSystem?.markDirty();success(id,order.quantity);return true;
+   host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending:null}));host.CloudSaveSystem?.markDirty();success(id,order.quantity);return true;
   }catch(_){
    const restored=recover();if(restored){host.InventorySystem.reload();if(setBalance(balance)!==true)blocked=true;}
    notify(blocked?'Storage unavailable. Reload to recover the purchase.':'Purchase cancelled. Coins and items preserved.');return false;

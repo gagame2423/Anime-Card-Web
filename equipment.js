@@ -27,15 +27,15 @@
   let bridge={},blocked=false;
   const fresh=()=>({version:1,equipped:null,pending:null});
   function validSave(value){return Boolean(value&&value.version===1&&(value.equipped===null||ITEMS.has(value.equipped))&&value.pending===null);}
-  function read(){try{const value=JSON.parse(host.localStorage.getItem(KEY)||'null');return value&&value.version===1?{version:1,equipped:ITEMS.has(value.equipped)?value.equipped:null,pending:value.pending||null}:fresh();}catch(_){return fresh();}}
+  function read(){try{const value=JSON.parse(host.LocalSaveSystem.read(KEY)||'null');return value&&value.version===1?{version:1,equipped:ITEMS.has(value.equipped)?value.equipped:null,pending:value.pending||null}:fresh();}catch(_){return fresh();}}
   let data=read();
-  function persist(){try{host.localStorage.setItem(KEY,JSON.stringify(data));host.CloudSaveSystem?.markDirty();return true;}catch(_){return false;}}
+  function persist(){try{host.LocalSaveSystem.write(KEY,JSON.stringify(data));host.CloudSaveSystem?.markDirty();return true;}catch(_){return false;}}
   function recover(){
     if(data.pending){
       const p=data.pending;
       try{
         if(typeof p.mainBefore!=='string'||typeof p.itemsBefore!=='string'||!JSON.parse(p.mainBefore)?.schemaVersion||!JSON.parse(p.itemsBefore)?.items)throw Error('Invalid equipment journal');
-        host.localStorage.setItem(MAIN_KEY,p.mainBefore);host.localStorage.setItem(host.InventorySystem.KEY,p.itemsBefore);
+        host.LocalSaveSystem.commit({[MAIN_KEY]:p.mainBefore,[host.InventorySystem.KEY]:p.itemsBefore});
         host.InventorySystem.reload();
       }catch(_){blocked=true;return false;}
     }
@@ -65,7 +65,7 @@
     data.pending={mainBefore:plan.mainBefore,itemsBefore:plan.itemsBefore};
     if(!persist()){data.pending=null;return {ok:false,message:'Unable to save. No ingredients were consumed.'};}
     try{
-      host.localStorage.setItem(host.InventorySystem.KEY,plan.itemsAfter);host.localStorage.setItem(MAIN_KEY,plan.mainAfter);
+      host.LocalSaveSystem.commit({[MAIN_KEY]:plan.mainAfter,[host.InventorySystem.KEY]:plan.itemsAfter});
       const journal=data.pending;data.pending=null;if(!persist()){data.pending=journal;throw Error('Commit failed');}
       host.InventorySystem.reload();bridge.onCommit?.();host.GameAudio?.play('relic_craft');return {ok:true,message:'Crafted 1 '+preview.recipe.name+'.'};
     }catch(_){

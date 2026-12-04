@@ -1,14 +1,14 @@
 /* North Pole Rush and Sleigh Drop: order matching, then wind and ballistics. */
 (function(host){
  'use strict';
- const G=host.ChristmasMinigames,{W,H,clamp,near,circle,rounded,text,gift,tree,portrait,pop,floaters,particles,snowfall}=G;
+ const G=host.ChristmasMinigames,{W,H,clamp,near,circle,rounded,text,gift,tree,portrait,pop,floaters,particles,snowfall,guideArrow}=G;
  const colors=[['Red','#dd5b71'],['Green','#58b995'],['Gold','#ecbd63']];
  const toys=['Doll','Train','Bear','Drum'];
  const marks={Doll:'♟',Train:'▪',Bear:'●',Drum:'◉'};
  function poly(c,points,color,stroke){
    c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=color;c.fill();if(stroke){c.strokeStyle=stroke;c.stroke();}
  }
- function rush({random,has,image,cue}){
+ function rush({random,has,image,cue,firstRush=false,guideMode='auto',reduce=false}){
    const snow=particles(random,41),p={x:447,y:329},incoming=[],belt=[],goblins=[],fx=[];
    const stations=[
      {id:'belt',name:'Toy Pickup',x:166,y:253,color:'#ad8d63'},
@@ -20,8 +20,22 @@
    ];
    let t=0,nextOrder=0,nextToy=0,nextGoblin=14,serial=0,current=null,carry=null,combo=0,orders=0,candy=0,misses=0,facing=0,dashUntil=0,dashNext=0,lastPaint=0,finish='',beltMotion=0,handledGoal=null;
    const stationAt=point=>stations.find(s=>near(s,point,52));
+   const station=id=>stations.find(s=>s.id===id);
    const toyRandom=()=>toys[Math.floor(random()*toys.length)];
    const active=()=>incoming.find(o=>o.id===current)||incoming[0]||null;
+   const jam=()=>goblins.find(g=>g.hp>0&&g.jam);
+   const guideVisible=()=>guideMode==='on'||guideMode==='auto'&&(firstRush||orders<3);
+   function nextInstruction(){
+     if(!guideVisible())return null;
+     const intruder=jam(),order=active();
+     if(intruder)return {where:intruder,label:'Clear the Grinch jam'};
+     if(!order)return null;
+     if(!carry)return {where:station('belt'),label:'1 · Grab '+order.toy};
+     if(carry.toy!==order.toy)return {where:station('belt'),label:'Discard and grab '+order.toy};
+     if(carry.color!==order.color)return {where:station(order.color),label:'2 · '+colors[order.color][0]+' paper'};
+     if(!carry.ribbon)return {where:station('ribbon'),label:'3 · Tie the ribbon'};
+     return {where:station('sleigh'),label:'4 · Load the sleigh'};
+   }
    function createOrder(){
      const duration=(28+random()*11)*(has('patience')?1.3:1),o={id:++serial,toy:toyRandom(),color:Math.floor(random()*3),ribbon:true,duration,due:t+duration};
      incoming.push(o);if(current==null)current=o.id;
@@ -35,14 +49,14 @@
      if(s.id==='belt'){
        if(carry){note('Already carrying a toy · Q to discard');return;}
        const matches=belt.filter(u=>u.offset>=9&&u.offset<=173);
-       const toy=matches.find(u=>u.toy===order?.toy)||matches[0];
-       if(!toy){note('Waiting for toys');return;}
-       if(goblins.some(g=>g.hp>0&&g.jam)){note('Clear the Grinch jam');return;}
+       if(jam()){note('Clear the Grinch jam');return;}
+       const toy=order?matches.find(u=>u.toy===order.toy):matches[0];
+       if(!toy){note(order?'Waiting for '+order.toy:'Waiting for toys');return;}
        belt.splice(belt.indexOf(toy),1);carry={toy:toy.toy,color:has('planned')&&order?.toy===toy.toy?order.color:null,ribbon:false};
        cue('card_equip');note(carry.toy+(carry.color!==null?' · Paper ready':' · Collected'));return;
      }
      if(!carry){note('Pick up a toy first');return;}
-     if(typeof s.id==='number'){carry.color=s.id;cue('card_equip');note(colors[s.id][0]+' paper');return;}
+     if(typeof s.id==='number'){if(carry.color!==s.id)carry.ribbon=false;carry.color=s.id;cue('card_equip');note(colors[s.id][0]+' paper');return;}
      if(s.id==='ribbon'){if(carry.color===null){note('Wrap it before tying ribbon');return;}carry.ribbon=true;cue('card_equip');note('Ribbon tied');return;}
      if(s.id==='sleigh'){
        const ready=o=>o.toy===carry.toy&&o.color===carry.color&&o.ribbon===carry.ribbon;
@@ -64,7 +78,7 @@
        belt.push({toy:pick,offset:0});nextToy=t+.83;
      }
      if(t>=nextGoblin){goblins.push({x:94,y:random()<.5?475:166,hp:2,jam:false});nextGoblin=t+Math.max(7.8,16-t*.012)+random()*5;}
-     const isJammed=goblins.some(g=>g.jam&&g.hp>0);
+     const isJammed=jam();
      if(!isJammed){beltMotion+=dt*41;for(const toy of belt)toy.offset+=dt*41;}
      while(belt.length&&(belt[0].offset>176||belt.length>8))belt.shift();
      for(const [act,point] of input.acts){
@@ -81,7 +95,8 @@
      p.x=clamp(p.x,32,868);p.y=clamp(p.y,154,492);
      if(input.goal!==handledGoal&&!input.x&&!input.y&&input.goal){
        const building=stationAt(input.goal);
-       if(building&&near(p,building,42)){handledGoal=input.goal;interact(building);}
+       const intruder=goblins.find(g=>g.hp>0&&near(g,input.goal,34)&&near(g,p,42));
+       if(intruder||building&&near(p,building,42)){handledGoal=input.goal;interact(building);}
      }
      for(let i=goblins.length-1;i>=0;i--){
        const g=goblins[i];
@@ -112,15 +127,18 @@
        if(s.id!=='belt'){rounded(c,s.x-40,s.y-31,80,59,7,'#1d2437',s.color);rounded(c,s.x-29,s.y-22,58,20,4,s.color);}
        text(c,s.name,s.x,s.y+(s.id==='belt'?42:41),14,'#fff3de','center');
      }
-     if(goblins.some(g=>g.jam&&g.hp>0))text(c,'JAMMED',169,194,16,'#ff8e99','center');
+     if(jam())text(c,'JAMMED',169,194,16,'#ff8e99','center');
      for(const g of goblins){circle(c,g.x,g.y,16,'#82a36a','#e6f1c4');poly(c,[[g.x-16,g.y],[g.x-27,g.y-13],[g.x-10,g.y-8]],'#91b174');poly(c,[[g.x+16,g.y],[g.x+27,g.y-13],[g.x+10,g.y-8]],'#91b174');text(c,'▴ ▴',g.x,g.y,12,'#282137','center');}
      portrait(c,image,p.x,p.y,16,'#f6deaa');if(carry){gift(c,p.x+18,p.y+14,17,carry.color!==null?colors[carry.color][1]:'#9c8073',carry.ribbon?'#fff4af':'#c0a99b');}
+     const next=nextInstruction();if(next)guideArrow(c,next.where.x,next.where.y,next.label,t,reduce);
      rounded(c,24,474,412,31,6,'#242536','#b78b6e');
      text(c,carry?carry.toy+'  ·  '+(carry.color===null?'Unwrapped':colors[carry.color][0]+' paper')+'  ·  '+(carry.ribbon?'Ribbon tied':'No ribbon'):'Empty hands · pick a toy from the conveyor',39,490,13,'#ffedce');
      floaters(c,fx,lastPaint);lastPaint=0;
    }
-   const isJammedColor=()=>goblins.some(g=>g.jam&&g.hp>0)?'#5c2b42':'#323947';
-   return {update,draw,get done(){return finish;},hud:()=>({primary:orders+' orders',secondary:combo+'× combo',goal:(5-misses)+' misses left',value:Math.floor(candy),controls:{dash:Math.max(0,dashNext-t)}}),
+   const isJammedColor=()=>jam()?'#5c2b42':'#323947';
+   return {update,draw,setGuideMode:value=>{if(['auto','on','off'].includes(value))guideMode=value;},get done(){return finish;},
+    hud:()=>({primary:orders+' orders',secondary:combo+'× combo',goal:(5-misses)+' misses left',value:Math.floor(candy),
+      guide:nextInstruction()?.label||'Check the sleigh orders',guideVisible:guideVisible(),controls:{dash:Math.max(0,dashNext-t)}}),
     result:()=>({candy:Math.floor(candy),orders,completed:orders>0,reason:finish||'Run banked'})};
  }
  G.register('north-pole-rush',rush);

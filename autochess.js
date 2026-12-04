@@ -242,7 +242,7 @@
   s.finished=true;s.phase='complete';s.remaining=0;host.AutoChessTelemetry?.finish(s);if(changed)s.revision++;
   return true;
  }
- function clear(){try{host.localStorage.removeItem(KEY);return host.localStorage.getItem(KEY)===null;}catch(_){return false;}}
+ function clear(){try{host.localStorage.removeItem(KEY);return host.LocalSaveSystem.read(KEY)===null;}catch(_){return false;}}
  function validate(s){
   if(!s||s.version!==1||typeof s.id!=='string'||!/^chess_[a-z0-9]+_[a-z0-9]+$/.test(s.id)||typeof s.finished!=='boolean'||typeof s.paid!=='boolean'||!Number.isFinite(s.remaining)||s.remaining<0||s.remaining>35||!int(s.seed,1,4294967295)||!int(s.rng,1,4294967295)||!int(s.serial,0,1e7)||!int(s.stage,1,100)||!int(s.round,1,s.stage===1?4:6)||!['planning','carousel','augment','combat','results','complete'].includes(s.phase)||!Array.isArray(s.players)||s.players.length!==8)return false;
   if(s.localPlayerId!==undefined&&!s.players.some(p=>p.id===s.localPlayerId))return false;
@@ -267,9 +267,9 @@
   const p=u.cartoonProgress;if(!p||Object.keys(p).length!==1)return false;
   return u.cardId==='gumball'?int(p.livesUsed,0,9):u.cardId==='mordecai-rigby'&&p.serious===true;
  }
- function pendingResults(){try{const rows=JSON.parse(host.localStorage.getItem(PENDING_KEY)||'[]');return Array.isArray(rows)?rows.filter(s=>s?.finished&&!s.paid&&!s.abandoned&&validate(s)).slice(0,16):[];}catch(_){return[];}}
- function save(s){try{if(!validate(s)||s.abandoned)throw Error('Invalid Auto Chess state.');if(!s.finished)return true;const rows=pendingResults().filter(row=>row.id!==s.id);if(!s.paid){if(rows.length>=16)return false;rows.push(clone(s));}if(rows.length)host.localStorage.setItem(PENDING_KEY,JSON.stringify(rows));else host.localStorage.removeItem(PENDING_KEY);return true;}catch(_){return false;}}
- function purgeCheckpoint(){try{const old=JSON.parse(host.localStorage.getItem(KEY)||'null');if(old?.finished&&!old.paid&&!old.abandoned&&validate(old)&&!save(old))return false;host.localStorage.removeItem(KEY);return true;}catch(_){return clear();}}
+ function pendingResults(){try{const rows=JSON.parse(host.LocalSaveSystem.read(PENDING_KEY)||'[]');return Array.isArray(rows)?rows.filter(s=>s?.finished&&!s.paid&&!s.abandoned&&validate(s)).slice(0,16):[];}catch(_){return[];}}
+ function save(s){try{if(!validate(s)||s.abandoned)throw Error('Invalid Auto Chess state.');if(!s.finished)return true;const rows=pendingResults().filter(row=>row.id!==s.id);if(!s.paid){if(rows.length>=16)return false;rows.push(clone(s));}if(rows.length)host.LocalSaveSystem.write(PENDING_KEY,JSON.stringify(rows));else host.localStorage.removeItem(PENDING_KEY);return true;}catch(_){return false;}}
+ function purgeCheckpoint(){try{const old=JSON.parse(host.LocalSaveSystem.read(KEY)||'null');if(old?.finished&&!old.paid&&!old.abandoned&&validate(old)&&!save(old))return false;host.localStorage.removeItem(KEY);return true;}catch(_){return clear();}}
  function load(){purgeCheckpoint();return null;}
  // Startup invalidates the former recovery key; Worker runtimes have no storage.
  if(host.document)purgeCheckpoint();

@@ -40,7 +40,7 @@
       <span class="ip-crimp"></span><span class="ip-flare"></span><span class="ip-particles">${sparkles}</span>
      </button>
     </section>
-    <footer class="ip-footer"><span class="ip-guide">TAP OR SWIPE THE SEAM</span><strong>${esc(highest.toUpperCase())} SIGNAL</strong><span role="status">Your pulls are already secured.</span></footer>
+    <footer class="ip-footer"><span class="ip-guide">TAP OR SWIPE THE SEAM</span><strong>${esc(highest.toUpperCase())} SIGNAL</strong><span role="status">${esc(session.saveNote||'Your pulls are already secured.')}</span></footer>
    </article>`;
   root.dataset.stage='sealed';root.querySelector('[data-ip="tear"]')?.focus({preventScroll:true});
  }
@@ -63,7 +63,7 @@
     <button type="button" class="ip-skip" data-ip="close" aria-label="Close Instant Pack Results">×</button>
     <div class="ip-result-summary"><strong>${won} cards / ${session.pack.quantity} rolls</strong><span>Sorted by rarity · identical pulls grouped</span></div>
     <section class="ip-results-grid" aria-label="Pulled cards">${tiles}</section>
-    <footer class="ip-footer"><span>ADDED TO CARD INDEX</span><button type="button" class="ip-continue" data-ip="close">Continue</button></footer>
+    <footer class="ip-footer"><span>${esc(session.saveNote||'ADDED TO CARD INDEX')}</span><button type="button" class="ip-continue" data-ip="close">Continue</button></footer>
   </article>`;
   const buttons=root.querySelectorAll('.ip-mutation');
   let m=0;for(const r of session.rows){if(!r.mutations?.length)continue;
@@ -88,7 +88,7 @@
  function open(id){
   const pack=R.pack(id);if(!pack||!root||root.open||host.TreasureChestOpening?.active)return {ok:false,message:'Close the current opening first.'};
   const result=R.open(id);if(!result.ok)return result;
-  session={pack,rows:grouped(result.plan),previous:doc.activeElement};
+  session={pack,rows:grouped(result.plan),previous:doc.activeElement,saveNote:result.message};
   root.showModal();present(session);play('summon');
   timer=host.setTimeout(tear,reduced()?65:1250);return {ok:true};
  }

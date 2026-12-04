@@ -14,8 +14,8 @@
  const header=()=>'<header class="winter-header"><div><p>AURORA VAULT / WINTER WONDERLAND</p><h2 id="winterCapsuleTitle">Winter Capsule</h2></div>'+btn('close','×','class="winter-close" aria-label="Close Winter Capsule"')+'</header>';
  const owned=()=>host.InventorySystem.quantity(E.CAPSULE);
  function controls() {
-   const n=owned(),again=state?.rows?.length?'Open Again (x1)':'Open (x1)';
-   return '<p class="wc-balance"><strong>'+f(n)+'</strong> in Storage</p><div class="wc-actions">'+btn('open',again,'class="winter-primary" '+(n?'':'disabled'))+btn('five','Open x5',n>=5?'':'disabled')+btn('close','Close')+'</div>'+
+   const n=owned(),pending=R.hasPending(E.CAPSULE),again=state?.rows?.length?'Open Again (x1)':pending?'Reveal Previous Rewards':'Open (x1)';
+   return '<p class="wc-balance"><strong>'+f(n)+'</strong> in Storage</p><div class="wc-actions">'+btn('open',again,'class="winter-primary" '+(n||pending?'':'disabled'))+btn('five','Open x5',n>=5&&!pending?'':'disabled')+btn('close','Close')+'</div>'+
      '<p class="wc-message" role="status">'+esc(message)+'</p>';
  }
  function showIntro() {
@@ -37,7 +37,7 @@
      const label=d.kind==='card'&&d.mutations.length?d.mutations.map(m=>m.name).join(' + '):d.subtitle;
      return '<button type="button" class="wc-prize" data-wc-prize="'+i+'"><span class="wc-prize-art">'+(d.kind==='item'?V.icon(row.id):'<span>✦</span><img src="'+esc(d.image||'')+'" alt="">')+'</span><b>'+esc(d.title)+'</b><span>'+esc(label)+' · ×'+f(d.quantity)+'</span></button>';
    }).join('');
-   root.innerHTML='<article class="winter-shell wc-shell">'+header()+'<section class="wc-rewards" aria-label="Winter rewards"><p>Stored in your account</p><h3>'+state.rows.length+' Reward'+(state.rows.length>1?'s':'')+' Revealed</h3><div class="wc-loot">'+cards+'</div>'+controls()+'</section></article>';
+   root.innerHTML='<article class="winter-shell wc-shell">'+header()+'<section class="wc-rewards" aria-label="Winter rewards"><p>'+(state.durability==='device'?'Stored in your account':'Rewards in Storage')+'</p><h3>'+state.rows.length+' Reward'+(state.rows.length>1?'s':'')+' Revealed</h3><div class="wc-loot">'+cards+'</div>'+controls()+'</section></article>';
    root.querySelector('[data-wc="open"]:not(:disabled),.wc-prize')?.focus();
  }
  function stage(){
@@ -53,10 +53,10 @@
    },reduced()?65:850);
  }
  function roll(count){
-   if(!root.open||timer!==null||owned()<count)return;
+   if(!root.open||timer!==null||owned()<count&&!R.hasPending(E.CAPSULE))return;
    const result=R.open(E.CAPSULE,count);
    if(!result.ok){message=result.message;if(state?.rows?.length)showReveal();else showIntro();return;}
-   state={rows:result.plan.rows};message='';
+   state={rows:result.plan.rows,durability:result.durability};message=result.message;
    let rank=0;
    for(const row of state.rows){
      const item=row.kind==='item'&&host.InventorySystem.getItem(row.id);

@@ -7,6 +7,13 @@
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let bridge={},cards=[],selected='',view='hub',run=null,outcome=null,raf=0,tick=null,scene=null,mode=null,priorFocus=null,shopFocus=null,paused=false;
  let renderId='',frameTime=0,acc=0,hudElapsed=0,lastDate=-1,shopMessage='',shopCatalog=[],imgCache=new Map();
+ const RUSH_GUIDE_KEY='anime_card_rng_winter_rush_guide_v1';
+ let rushGuide={seen:false,mode:'auto'};
+ try{
+   const saved=JSON.parse(host.localStorage.getItem(RUSH_GUIDE_KEY)||'null');
+   if(saved&&['auto','on','off'].includes(saved.mode))rushGuide={seen:saved.seen===true,mode:saved.mode};
+ }catch(_){}
+ function storeGuide(){try{host.localStorage.setItem(RUSH_GUIDE_KEY,JSON.stringify(rushGuide));}catch(_){}}
  const input={x:0,y:0,held:new Set(),acts:[],pointer:null,pointerDown:false,goal:null}, stick={x:0,y:0,id:null}, directions=new Map();let down=null;
  const effect=(key)=>host.GameAudio?.play(key,'winter');
  const button=(act,label,attrs='')=>'<button type="button" data-winter="'+act+'" '+attrs+'>'+label+'</button>';
@@ -94,20 +101,31 @@
    mode=lookup(entry.id);view='tutorial';paused=true;outcome=null;
    const receipt=host.OnlineUtils.token();
    const seed=host.crypto.getRandomValues(new Uint32Array(1))[0];
-   run={receipt,mode,agent,sim:G.create(mode.id,{card:agent,seed,image:picture(agent),cue:effect}),seconds:0};
-   clearInput();bridge.onPlay?.();paintStage(true);effect('modal_open');
+   const rush=mode.id==='north-pole-rush';
+   run={receipt,mode,agent,sim:G.create(mode.id,{card:agent,seed,image:picture(agent),cue:effect,firstRush:rush&&!rushGuide.seen,
+     guideMode:rushGuide.mode,reduce:host.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true}),seconds:0};
+   clearInput();bridge.onPlay?.();paintBriefing();effect('modal_open');
  }
  function buttonFor([id,key,label]){
    if(['rise','sink'].includes(id))return button(id,label+' <kbd>'+key+'</kbd>','data-winter-hold class="winter-action"');
    return button(id,esc(label)+(key?' <kbd>'+key+'</kbd>':'')+'<output></output>','class="winter-action"');
  }
- function paintStage(tutorial){
+ function paintBriefing(){
+   lodge.classList.remove('winter-play');
+   lodge.innerHTML='<article class="winter-shell winter-brief" style="--mission-accent:'+mode.palette+'">'+header('WINTER ARCADE / MISSION BRIEFING',mode.title,'christmasTitle','end')+
+     '<div class="winter-brief-scroll"><div class="winter-brief-hero"><span aria-hidden="true">'+mode.glyph+'</span><div><p>AGENT / '+esc(run.agent.name)+'</p><h3>How to Play &amp; Win</h3><p>'+esc(mode.win)+'</p></div></div>'+
+     '<ol class="winter-brief-steps">'+mode.briefing.map(([title,detail],i)=>'<li><span aria-hidden="true">'+String(i+1).padStart(2,'0')+'</span><div><h4>'+esc(title)+'</h4><p>'+esc(detail)+'</p></div></li>').join('')+'</ol></div>'+
+     '<footer class="winter-footer winter-brief-actions">'+button('back','Return to Lodge')+button('run','Start Run','class="winter-primary"')+'</footer></article>';
+   lodge.querySelector('[data-winter="run"]')?.focus({preventScroll:true});
+ }
+ function paintStage(){
+   const rush=mode.id==='north-pole-rush';
    lodge.classList.add('winter-play');lodge.innerHTML='<article class="winter-shell winter-stage-shell">'+header('WINTER ARCADE / '+mode.tag,mode.title,'christmasTitle','end')+
     '<div class="winter-gamehud" aria-live="off"><span><b data-winter-stat="primary">Ready</b><small data-winter-stat="secondary"></small></span><span data-winter-stat="goal"></span>'+
     '<span class="winter-run-candy">'+icon()+' <b data-winter-stat="value">0</b></span>'+button('pause','Pause','class="winter-pause"')+'</div>'+
+    (rush?'<div class="winter-guide-hud"><span data-winter-stat="guide"></span>'+button('guide','Show Guide Arrows','aria-pressed="false"')+'</div>':'')+
     '<div class="winter-stage"><canvas width="900" height="540" tabindex="0" aria-label="'+esc(mode.title)+' playfield"></canvas>'+
-    '<aside class="winter-cover" '+(tutorial?'':'hidden')+'><div><p>AGENT / '+esc(run.agent.name)+'</p><h3>Mission Briefing</h3><p>'+mode.controls+'</p><p>'+mode.tips+'</p>'+
-    '<div>'+button('run','Begin','class="winter-primary"')+button('back','Return to Lodge')+'</div></div></aside></div>'+
+    '<aside class="winter-cover" hidden></aside></div>'+
     '<footer class="winter-deck">'+(mode.id!=='avalanche-surfer'?'<div class="winter-stick" data-winter-stick aria-label="Touch joystick"><i aria-hidden="true">⊕</i></div>':'')+
      '<div class="winter-hotbar">'+mode.actions.map(buttonFor).join('')+'</div></footer>'+
     '<p class="winter-run-line"><span data-winter-message></span>'+button('end','End Run')+'</p></article>';
@@ -115,7 +133,7 @@
    for(const el of lodge.querySelectorAll('[data-winter-stat]'))scene.hud.set(el.dataset.winterStat,el);
    for(const el of lodge.querySelectorAll('.winter-action'))scene.actions.set(el.dataset.winter,el);
    attachInput(canvas,lodge.querySelector('[data-winter-stick]'));
-   resize();paint();hud(true);lodge.querySelector('[data-winter="run"]')?.focus({preventScroll:true});
+   resize();paint();hud(true);
  }
  function resize(){
    if(!scene)return;
@@ -136,10 +154,16 @@
    }
    const line=snap.announce||'Bank your Candy Canes any time with End Run.';
    if(msg.textContent!==line)msg.textContent=line;
+   const guide=lodge.querySelector('[data-winter="guide"]');
+   if(guide){
+     const label='Show Guide Arrows · '+(rushGuide.mode==='auto'?'AUTO':rushGuide.mode.toUpperCase());
+     if(guide.textContent!==label)guide.textContent=label;
+     if(guide.getAttribute('aria-pressed')!==String(Boolean(snap.guideVisible)))guide.setAttribute('aria-pressed',String(Boolean(snap.guideVisible)));
+   }
  }
  function beginPlay(){
    if(view!=='tutorial')return;
-   view='run';paused=false;scene.cover.hidden=true;frameTime=0;acc=0;hudElapsed=0;
+   view='run';paused=false;frameTime=0;acc=0;hudElapsed=0;paintStage();
    scene.canvas.focus({preventScroll:true});effect('match_start');loopStart();
  }
  function loopStart(){if(!raf)raf=host.requestAnimationFrame(frame);}
@@ -180,6 +204,7 @@
    if(view!=='run'||!run)return;
    if(raf)host.cancelAnimationFrame(raf);raf=0;scene=null;clearInput();paused=false;
    outcome={...run.sim.result(),id:run.mode.id,seconds:run.seconds};
+   if(run.mode.id==='north-pole-rush'&&!rushGuide.seen){rushGuide.seen=true;storeGuide();}
    view='result';saveOutcome();
  }
  function saveOutcome(){
@@ -279,7 +304,7 @@
  function updateShop(){
    renderWallet();
    const balance=E.balance(),caps=host.InventorySystem.quantity(E.CAPSULE),btn=shop.querySelector('[data-winter="shop-capsule"]');
-   if(btn){btn.disabled=!caps;btn.textContent='Open Winter Capsules ('+nf(caps)+')';}
+   if(btn){btn.disabled=!caps&&!host.GodValleyRewards.hasPending(E.CAPSULE);btn.textContent='Open Winter Capsules ('+nf(caps)+')';}
    for(const el of shop.querySelectorAll('[data-offer]'))el.disabled=balance<shopCatalog[Number(el.dataset.offer)].price*Number(el.dataset.quantity||1);
    const line=shop.querySelector('.winter-shop-status');if(line)line.textContent=shopMessage;
  }
@@ -297,6 +322,10 @@
    else if(k==='end')finishRun();
    else if(k==='pause')pause();
    else if(k==='resume')pause(false);
+   else if(k==='guide'&&view==='run'&&run?.sim.setGuideMode){
+     rushGuide.mode=rushGuide.mode==='auto'?(run.sim.hud().guideVisible?'off':'on'):rushGuide.mode==='off'?'on':'auto';
+     run.sim.setGuideMode(rushGuide.mode);storeGuide();hud(true);paint();effect('ui_click');
+   }
    else if(k==='back'||k==='hub'){bridge.onPlayEnd?.();renderHub();}
    else if(k==='retry-save')saveOutcome();
    else if(k==='shop')openShop();

@@ -247,12 +247,15 @@
   release(37, 'Winter Wonderland', 'Meet at the Winter Lodge, pick a Christmas Agent and bring back Candy Canes throughout December.', {
     'WINTER ARCADE': [
       'Five games rotate each real hour: Silent Night Delivery, Avalanche Surfer, Snowball Blitz, North Pole Rush and Sleigh Drop. Choose any owned card; its categories and element unlock perks for the featured game. Entry is free.',
-      'Earn Candy Canes from deliveries, distance, waves, fulfilled orders and chimney combos. Eligible battles also drop Candy Canes throughout December.'
+      'Earn Candy Canes from deliveries, distance, waves, fulfilled orders and chimney combos. Eligible battles also drop Candy Canes throughout December.',
+      'Every game now starts with a briefing. Silent Night Delivery has five houses, roaming patrols and a glowing chimney exit. Decorate three to five trees per house with gifts, then head back to the chimney.',
+      'Avalanche Surfer now travels from alpine pines to frosted woods, aurora ice and a candy village. In North Pole Rush, guide arrows point to the right station or the goblin jamming the belt.'
     ],
     'WINTER SHOP & MILESTONES': [
       'Spend Candy Canes at the Winter Shop. Winter Capsules can be opened repeatedly from the reveal screen, one or five at a time.',
       'Eight Winter Wonderland achievements award permanent account farming bonuses, including Luck and Candy Cane Gain.'
     ],
+    'STORAGE': ['Previously paid Treasure Chests and Winter Capsules deliver their original rewards automatically when you return to the game.'],
     'COMBAT': ['Float Fruit can stop Frieza and other hostile formation changes, including when an ally has copied Shiki’s passive.']
   }, { items:'candy_cane winter_capsule', jumps:'winter winter-shop achievements', art:'item:winter_capsule' })
 

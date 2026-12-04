@@ -6,17 +6,17 @@
  const safeId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id)&&!['__proto__','constructor','prototype'].includes(id);
  function validSave(value){return Boolean(value&&value.version===1&&safeId(value.playerId)&&value.portals&&typeof value.portals==='object'&&!Array.isArray(value.portals)&&Object.entries(value.portals).every(([id,p])=>safeId(id)&&p?.id===id&&R.validPortal(p))&&value.daily&&typeof value.daily.day==='string'&&Number.isInteger(value.daily.hosted)&&value.daily.hosted>=0&&value.daily.hosted<=10&&(value.trialClears===undefined||Number.isSafeInteger(value.trialClears)&&value.trialClears>=0&&value.trialClears<5)&&value.pending===null&&value.receipts&&['trial','result'].every(key=>value.receipts[key]===''||safeId(value.receipts[key]))&&(value.active===null||value.active&&safeId(value.active.id)&&typeof value.active.host==='boolean'&&typeof value.active.portalId==='string'&&Number.isSafeInteger(value.active.startedAt)&&R.validPortal(value.active.portal)));}
  let data,blocked=false,bridge={},ui=null,selectedPortal=null,selection=[],activeSlot=0,page=0,searchTimer=null,statusMessage='',setup=false,startingSolo=false;
- function read(){let saved;try{saved=JSON.parse(host.localStorage.getItem(KEY)||'null');if(saved?.pending){const journal=saved.pending;if(typeof journal.portalBefore!=='string'||typeof journal.itemsBefore!=='string'||typeof journal.mainBefore!=='string'||!validSave(JSON.parse(journal.portalBefore)))throw Error('Invalid Portal recovery.');host.localStorage.setItem(host.InventorySystem.KEY,journal.itemsBefore);host.localStorage.setItem(MAIN,journal.mainBefore);host.localStorage.setItem(KEY,journal.portalBefore);host.InventorySystem.reload();saved=JSON.parse(journal.portalBefore);}
+ function read(){let saved;try{saved=JSON.parse(host.LocalSaveSystem.read(KEY)||'null');if(saved?.pending){const journal=saved.pending;if(typeof journal.portalBefore!=='string'||typeof journal.itemsBefore!=='string'||typeof journal.mainBefore!=='string'||!validSave(JSON.parse(journal.portalBefore)))throw Error('Invalid Portal recovery.');host.LocalSaveSystem.commit({[MAIN]:journal.mainBefore,[host.InventorySystem.KEY]:journal.itemsBefore});host.LocalSaveSystem.write(KEY,journal.portalBefore);host.InventorySystem.reload();saved=JSON.parse(journal.portalBefore);}
   if(saved&&!validSave(saved))throw Error('Invalid Portal save.');return saved||fresh();}catch(error){blocked=true;host.GameStartup?.report('portal-storage','Portal save recovery is required; progress has been preserved.',error);return null;}}
  data=read();
- function persist(){if(blocked||!data)return false;try{host.localStorage.setItem(KEY,JSON.stringify(data));host.CloudSaveSystem?.markDirty();return true;}catch(error){host.console.warn('Portal save unavailable',error);return false;}}
+ function persist(){if(blocked||!data)return false;try{host.LocalSaveSystem.write(KEY,JSON.stringify(data));host.CloudSaveSystem?.markDirty();return true;}catch(error){host.console.warn('Portal save unavailable',error);return false;}}
  function transact(next,items,main){
   if(blocked||!data)return false;
-  const portalBefore=JSON.stringify(data),itemsBefore=host.localStorage.getItem(host.InventorySystem.KEY),mainBefore=host.localStorage.getItem(MAIN)||'null';
-  try{host.localStorage.setItem(KEY,JSON.stringify({...data,pending:{portalBefore,itemsBefore,mainBefore}}));host.localStorage.setItem(host.InventorySystem.KEY,JSON.stringify(items));if(main)host.localStorage.setItem(MAIN,main);host.localStorage.setItem(KEY,JSON.stringify(next));data=next;host.InventorySystem.reload();host.CloudSaveSystem?.markDirty();return true;}
-  catch(error){try{host.localStorage.setItem(host.InventorySystem.KEY,itemsBefore);host.localStorage.setItem(MAIN,mainBefore);host.localStorage.setItem(KEY,portalBefore);host.InventorySystem.reload();}catch(recovery){blocked=true;host.GameStartup?.report('portal-storage','Reload to recover an unfinished Portal transaction.');}return false;}
+  const portalBefore=JSON.stringify(data),itemsBefore=host.LocalSaveSystem.read(host.InventorySystem.KEY),mainBefore=host.LocalSaveSystem.read(MAIN)||'null';
+  try{host.LocalSaveSystem.write(KEY,JSON.stringify({...data,pending:{portalBefore,itemsBefore,mainBefore}}));host.LocalSaveSystem.commit({[host.InventorySystem.KEY]:items,...(main?{[MAIN]:main}:{})});host.LocalSaveSystem.write(KEY,JSON.stringify(next));data=next;host.InventorySystem.reload();host.CloudSaveSystem?.markDirty();return true;}
+  catch(error){try{host.LocalSaveSystem.commit({[MAIN]:mainBefore,[host.InventorySystem.KEY]:itemsBefore});host.LocalSaveSystem.write(KEY,portalBefore);host.InventorySystem.reload();}catch(recovery){blocked=true;host.GameStartup?.report('portal-storage','Reload to recover an unfinished Portal transaction.');}return false;}
  }
- function inventory(){if(!host.InventorySystem.flush())throw Error('Unable to save Storage.');return JSON.parse(host.localStorage.getItem(host.InventorySystem.KEY));}
+ function inventory(){if(!host.InventorySystem.flush())throw Error('Unable to save Storage.');return JSON.parse(host.LocalSaveSystem.read(host.InventorySystem.KEY));}
  function syncItem(items,p){items.items[p.id]=R.item(p);}
  function removeItem(items,id){delete items.items[id];}
  function newPortal(next,items,tier=1,random=Math.random,type='namek'){const p=R.create('portal_'+type+'_'+U.token(10),tier,random,type);next.portals[p.id]=p;syncItem(items,p);return p;}
@@ -45,7 +45,7 @@
  }
  function daily(){const day=new Date().toISOString().slice(0,10);return data.daily.day===day?{...data.daily}:{day,hosted:0};}
  function begin(id,portal,party=false,isHost=true,consumeOnEntry=false){
-  const saved=JSON.parse(host.localStorage.getItem(KEY)||'null');if(!validSave(saved))throw Error('Portal save is busy or unavailable.');data=saved;
+  const saved=JSON.parse(host.LocalSaveSystem.read(KEY)||'null');if(!validSave(saved))throw Error('Portal save is busy or unavailable.');data=saved;
   if(blocked||!safeId(id)||data.active||!R.validPortal(portal)||isHost&&!data.portals[portal.id])throw Error('Portal is unavailable.');
   if(isHost&&U.stable(portal)!==U.stable(data.portals[portal.id]))throw Error('Portal details changed. Reopen this item from Storage.');
   if(party&&![4,5,'secret'].includes(portal.tier))throw Error('Party requires Tier 4, Tier 5 or Secret.');

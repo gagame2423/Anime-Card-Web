@@ -56,6 +56,24 @@
 .winter-note,.winter-footer>span,.winter-run-line>span,.winter-shop-status{color:var(--winter-muted);font-size:12px;line-height:1.35;margin:0}
 .winter-footer{border-top:1px solid #405864;border-bottom:0;margin-top:4px;padding-top:10px;padding-bottom:10px}
 .winter-footer>.winter-primary{flex:none}
+.winter-brief{max-height:calc(100dvh - 22px)}
+.winter-brief>.winter-header{flex:none}
+.winter-brief-scroll{display:grid;gap:13px;min-height:0;padding:14px 18px;overflow:auto;overscroll-behavior:contain}
+.winter-brief-hero{display:flex;align-items:center;gap:16px;padding:14px 16px;border:1px solid #678494;border-top-color:var(--mission-accent);border-radius:10px;background:radial-gradient(ellipse at 0% 35%,color-mix(in srgb,var(--mission-accent) 19%,#142135),#112235 65%)}
+.winter-brief-hero>span{display:grid;place-items:center;width:58px;aspect-ratio:1;flex:none;border-radius:8px;border:1px solid color-mix(in srgb,var(--mission-accent) 60%,#152c40);color:var(--mission-accent);background:#101e31;font-size:32px;box-shadow:inset 0 0 0 3px #678c9b25}
+.winter-brief-hero h3{margin:3px 0 5px;font:700 clamp(20px,4vw,32px)/1.1 Georgia,serif;color:#fff1cf}
+.winter-brief-hero p,.winter-brief-steps p{margin:0;font-size:13px;line-height:1.48;color:#cde1ea}
+.winter-brief-hero p:first-child{color:var(--mission-accent);font-size:10px;font-weight:800;letter-spacing:.12em}
+.winter-brief-steps{list-style:none;display:grid;gap:7px;margin:0;padding:0}
+.winter-brief-steps li{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;padding:10px 13px;border:1px solid #435f71;border-radius:8px;background:linear-gradient(112deg,#213749,#142436);box-shadow:inset 0 1px #cfedf01a}
+.winter-brief-steps li>span{display:grid;place-items:center;width:32px;height:30px;border:1px solid #607f88;border-radius:5px;background:#102033;color:var(--mission-accent);font-size:13px;font-weight:850}
+.winter-brief-steps h4{color:#fff0c9;font-size:15px;line-height:1.2;margin:0 0 3px}
+.winter-brief-actions{justify-content:flex-end;margin:0}
+.winter-brief-actions>.winter-primary{min-width:136px}
+.winter-guide-hud{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:4px 12px;border-top:1px solid #394c59;border-bottom:1px solid #796a52;background:#172436}
+.winter-guide-hud>[data-winter-stat]{min-width:0;color:#ffe7a7;font-size:13px;font-weight:750}
+.winter-guide-hud button{min-height:32px;padding:4px 8px;font-size:11px}
+.winter-guide-hud button[aria-pressed=true]{border-color:#f2d389;color:#ffebbb;background:#413328}
 .winter-play{width:min(1030px,calc(100vw - 14px))}
 .winter-stage-shell>.winter-header{padding:8px 13px}.winter-stage-shell>.winter-header h2{font-size:clamp(19px,3.4vw,29px)}
 .winter-gamehud{display:grid;grid-template-columns:minmax(105px,1fr) minmax(74px,1.2fr) auto auto;align-items:center;gap:8px;padding:6px 12px;color:#d6f6f8;background:#0c1b2c;font-size:13px}
@@ -79,7 +97,7 @@
 .winter-stick{display:none;flex:none;position:relative;width:64px;aspect-ratio:1;place-items:center;border:1px solid #6ba9b8;border-radius:50%;background:radial-gradient(#314753,#14233b);touch-action:none;user-select:none}
 .winter-stick i{display:grid;place-items:center;width:37px;aspect-ratio:1;border-radius:50%;background:#3b6670;color:#e0f7ff;font:22px/1 system-ui;pointer-events:none}
 .winter-run-line{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:4px 12px 7px;background:#102033}
-.winter-run-line>button{min-height:36px}
+.winter-run-line>button{flex:none;min-height:36px;white-space:nowrap}
 .winter-result{display:grid;justify-items:center;text-align:center;gap:10px;padding:17px;min-height:260px}
 .winter-result p{margin:0;color:#bedbe6;font-size:13px}
 .winter-result-mark{display:grid;place-items:center;width:80px;aspect-ratio:1;border-radius:50%;border:1px solid #9ad8d9;background:#244053;box-shadow:0 0 29px #a0dcfc43}
@@ -147,10 +165,18 @@
  .winter-hotbar{gap:4px}.winter-deck{padding:6px 4px;gap:6px}.winter-hotbar .winter-action{font-size:10px;padding:4px 5px}.winter-stick{width:58px}
  .winter-offer{grid-template-columns:31px minmax(0,1fr);gap:6px}.winter-offer .winter-icon{width:29px}.winter-offer>div:last-child{grid-column:2}.winter-offer h3{font-size:13px}
  .wc-loot .wc-prize{width:min(30%,125px)}
+ .winter-brief-scroll{padding:9px;gap:8px}
+ .winter-brief-hero{gap:9px;padding:9px}.winter-brief-hero>span{width:33px;font-size:20px}
+ .winter-brief-steps li{padding:7px 8px;gap:7px}.winter-brief-steps li>span{width:26px;height:26px}
+ .winter-brief-actions>*{flex:1}.winter-brief-actions>.winter-primary{min-width:110px}
+ .winter-guide-hud{padding:3px 5px}.winter-guide-hud>[data-winter-stat]{font-size:11px}
 }
 @media (max-height:610px) and (min-width:590px){
  .winter-stage-shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,22%);grid-template-rows:auto auto auto auto;align-items:center}
- .winter-stage-shell :is(.winter-header,.winter-gamehud,.winter-run-line){grid-column:1/-1}.winter-stage{width:min(100%,calc(max(155px,100dvh - 160px) * 5 / 3));justify-self:center}
+ .winter-stage-shell :is(.winter-header,.winter-gamehud,.winter-run-line,.winter-guide-hud){grid-column:1/-1}.winter-stage{width:min(100%,calc(max(155px,100dvh - 160px) * 5 / 3));justify-self:center}
+ .winter-stage-shell:has(.winter-guide-hud) .winter-stage{width:min(100%,calc(max(145px,100dvh - 194px) * 5 / 3))}
+ .winter-brief-scroll{padding:8px 12px;gap:7px}.winter-brief-hero{padding:7px 11px}.winter-brief-hero>span{width:37px;font-size:22px}
+ .winter-brief-steps li{padding:6px 9px}.winter-brief-actions{padding:5px 12px}
  .winter-deck{flex-direction:column;background:none;padding:4px}.winter-hotbar{gap:4px}.winter-hotbar .winter-action{min-height:35px;padding:3px 6px;font-size:10px}
  .winter-cover>div{padding:7px}.winter-cover>div>p:not(:first-child){font-size:11px}.winter-cover h3{font-size:17px}
 }

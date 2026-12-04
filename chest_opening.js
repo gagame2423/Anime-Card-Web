@@ -72,7 +72,7 @@
     <div class="tc-owned"><div><small>OWNED IN STORAGE</small><strong data-tc-owned>${fmt(count)}</strong></div>${chestArt('tc-owned-art')}</div>
     <div class="tc-lock-note">${available?symbol('item'):LOCK}<div><b>${available?'Ready to open':'The treasure vault is sealed'}</b><p>${available?'Each chest gives 5 independent rewards. Duplicate drops are possible.':'Collect more chests by completing Sailing Sea voyages. Opening will become available in an upcoming update.'}</p></div></div>
     <details class="tc-odds"><summary>Loot odds per slot</summary><dl>${host.GodValleyRewards.TABLE.map(row=>{const name=row.kind==='card'?host.ALL_CARDS.find(c=>c.id===row.id)?.name:row.kind==='artifact'?host.ArtifactSystem.DEFS[row.id]?.name:host.InventorySystem.getItem(row.id)?.name;return '<div><dt>'+esc(name||row.id)+(row.min!==row.max?' · '+row.min+'–'+row.max:'')+'</dt><dd>'+host.GodValleyRewards.percent(row)+'%</dd></div>';}).join('')}</dl></details>
-    <p class="tc-status" role="status"></p><button type="button" class="tc-primary tc-unlock-button" data-tc-action="open" ${!available||(!count&&!host.InventorySystem.hasGodValleyReceipt)?'disabled':''}>${available?'Open Treasure Chest':'Unlocks in Upcoming Update'}</button>
+    <p class="tc-status" role="status"></p><button type="button" class="tc-primary tc-unlock-button" data-tc-action="open" ${!available||(!count&&!host.GodValleyRewards.hasPending(item().id))?'disabled':''}>${available?'Open Treasure Chest':'Unlocks in Upcoming Update'}</button>
    </section></div><footer class="tc-footer"><span>SAILING SEA · PLACEMENT REWARD</span><button type="button" data-tc-action="close">Back to Storage</button></footer></article>`;
   root.querySelector('.tc-close')?.focus({preventScroll:true});audio('modal_open');return true;
  }
@@ -99,7 +99,7 @@
     <small>${esc([row.subtitle,...(row.mutations||[]).map(m=>m.name)].filter(Boolean).join(' · '))}</small>${row.quantity?'<b class="tc-loot-amount">×'+fmt(row.quantity)+'</b>':''}</${tag}>`;
   }).join('');
  }
- function sequenceMarkup(preview,rows){
+ function sequenceMarkup(preview,rows,note){
   return `<article class="tc-shell tc-opening-shell">${header(preview?'SAILING SEA / ANIMATION PREVIEW':'SAILING SEA / TREASURE VAULT','Treasure Awakening',preview?'PREVIEW':'OPENING')}
    <div class="tc-stage" aria-hidden="true">
     <div class="tc-stage-grid"></div><div class="tc-stage-halo"></div>${runes()}
@@ -111,7 +111,7 @@
    <section class="tc-rewards" hidden aria-label="Revealed reward slots"><div class="tc-reveal-inscription">✦ ${preview?'LOOT PREVIEW · REWARDS NOT FINAL':'LOOT SECURED'} ✦</div><div class="tc-loot-grid" style="--loot-count:${Math.min(5,rows.length)}">${rewardMarkup(rows,preview)}</div></section>
    <div class="tc-stage-caption" role="status" aria-live="polite"><h3 data-tc-stage-title></h3><p data-tc-stage-description></p></div>
    <ol class="tc-steps" aria-label="Opening progress">${STAGES.map((stage,i)=>`<li data-tc-step="${stage}"><i>${i+1}</i><span>${['Summon','Charge','Burst','Reveal'][i]}</span></li>`).join('')}</ol>
-   <footer class="tc-footer tc-sequence-footer"><span>${preview?'PREVIEW ONLY · NO CHESTS CONSUMED':'REWARD SAVED TO STORAGE'}</span><div><button type="button" data-tc-action="skip">Reveal Now</button><button type="button" data-tc-action="replay" hidden>Replay Preview</button><button type="button" class="tc-primary" data-tc-action="continue" hidden>Continue</button></div></footer>
+   <footer class="tc-footer tc-sequence-footer"><span>${preview?'PREVIEW ONLY · NO CHESTS CONSUMED':note?'REWARDS IN STORAGE':'REWARD SAVED TO STORAGE'}</span><div><button type="button" data-tc-action="skip">Reveal Now</button><button type="button" data-tc-action="replay" hidden>Replay Preview</button><button type="button" class="tc-primary" data-tc-action="continue" hidden>Continue</button></div></footer>
   </article>`;
  }
  function transition(stage,token){
@@ -119,7 +119,7 @@
   clearTimer();ui.stage=stage;root.dataset.stage=stage;
   const title=root.querySelector('[data-tc-stage-title]'),desc=root.querySelector('[data-tc-stage-description]');
   title.textContent=stage==='reveal'&&ui.preview?'Preview complete':COPY[stage][0];
-  desc.textContent=stage==='reveal'&&ui.preview?'These are demonstration slots. No loot was granted and no chest was used.':COPY[stage][1];
+  desc.textContent=stage==='reveal'?(ui.preview?'These are demonstration slots. No loot was granted and no chest was used.':ui.saveNote||COPY[stage][1]):COPY[stage][1];
   const index=STAGES.indexOf(stage);
   for(const node of root.querySelectorAll('[data-tc-step]')){
    const n=STAGES.indexOf(node.dataset.tcStep);node.classList.toggle('is-complete',n<index);node.classList.toggle('is-current',n===index);
@@ -138,11 +138,11 @@
   const delay=reduced()?90:DURATION[stage];
   timer=host.setTimeout(()=>transition(STAGES[index+1],token),delay);
  }
- function startSequence(preview,rows){
+ function startSequence(preview,rows,note=''){
   if(!openRoot())return false;
   clearTimer();host.GameAudio?.stop(GROUP);
-  ui.preview=preview;ui.rewards=rows;ui.token=++sequence;ui.stage='summon';
-  root.dataset.stage='summon';root.innerHTML=sequenceMarkup(preview,rows);
+  ui.preview=preview;ui.saveNote=note;ui.rewards=rows;ui.token=++sequence;ui.stage='summon';
+  root.dataset.stage='summon';root.innerHTML=sequenceMarkup(preview,rows,note);
   transition('summon',ui.token);
   root.querySelector('[data-tc-action="skip"]')?.focus({preventScroll:true});return true;
  }
@@ -158,7 +158,7 @@
   if(!result.ok){status(result.message);return false;}
   const rewards=result.plan.rows.map(host.GodValleyRewards.display);
   ui.loot=result.plan.rows;
-  return startSequence(false,rewards);
+  return startSequence(false,rewards,result.message);
  }
  if(root){
   root.addEventListener('click',event=>{

@@ -11,9 +11,10 @@
 
 let ballRewardApplying=false;
 function isSimulationActive(){return Boolean(window.SandboxSystem?.active||window.PvPSystem?.active||window.AutoChessView?.active||window.SailingSea?.active||window.BallArena?.active&&!ballRewardApplying);}
-function gameInputLocked(){return Boolean(window.ChristmasView?.active||window.WinterCapsule?.active||window.PenaltyView?.active||window.BallArena?.active)||isSimulationActive()||Boolean(window.PortalsSystem?.active)||Boolean(window.InfinitySystem?.active)||Boolean(window.ShopBulkSystem?.blocked)||Boolean(window.InfinitySystem?.blocked)||Boolean(window.GameStartup?.failed)||Boolean(window.HextechSystem?.active)||Boolean(window.TreasureChestOpening?.active)||Boolean(window.InstantPack?.active)||Boolean(window.InventorySystem?.hasGodValleyReceipt);}
+function gameInputLocked(){return Boolean(window.ChristmasView?.active||window.WinterCapsule?.active||window.PenaltyView?.active||window.BallArena?.active)||isSimulationActive()||Boolean(window.PortalsSystem?.active)||Boolean(window.InfinitySystem?.active)||Boolean(window.ShopBulkSystem?.blocked)||Boolean(window.InfinitySystem?.blocked)||Boolean(window.GameStartup?.failed)||Boolean(window.HextechSystem?.active)||Boolean(window.TreasureChestOpening?.active)||Boolean(window.InstantPack?.active);}
 
-const STORAGE_KEY = "anime_card_rng_save_v1";
+const LocalSave = window.LocalSaveSystem;
+const STORAGE_KEY = LocalSave.MAIN;
 const LEGACY_STORAGE_KEYS = Object.freeze([
   "animeCardRngSave_v1"
 ]);
@@ -100,6 +101,7 @@ const defaultState = {
 
 const AUTO_CHESS_REWARD_SAVE=Symbol('autochess-placement-reward');
 let isImportingSave = false;
+let lastLocalSaveWarning=0;
 let state = loadState();
 syncOwnershipRecords();
 saveState(true);
@@ -809,10 +811,7 @@ function normalizeState(parsed = {}) {
       ...defaults.upgrades,
       ...(parsed.upgrades && typeof parsed.upgrades === "object" ? parsed.upgrades : {})
     },
-    weather: {
-      ...defaults.weather,
-      ...(parsed.weather && typeof parsed.weather === "object" ? parsed.weather : {})
-    }
+    weather: { ...defaults.weather }
   };
 
   Object.assign(normalized,window.CardSkinSystem.normalise(parsed));
@@ -1049,24 +1048,33 @@ function parseStoredSave(raw) {
 function loadState() {
   try {
     // Primary key is authoritative once it exists and parses successfully.
-    const primary = parseStoredSave(localStorage.getItem(STORAGE_KEY));
+    const primary = parseStoredSave(LocalSave.read(STORAGE_KEY));
     if (primary) {
       const loaded = normalizeState(primary);loaded.migrations.cardLevelCap100=true;
       if(!primary.migrations?.cardLevelCap100||Object.values(primary.cardProgress||{}).some(v=>Number(v?.level)>CARD_LEVEL_MAX)){
-        try{localStorage.setItem(STORAGE_KEY,JSON.stringify(loaded));window.CloudSaveSystem?.markDirty();}catch(error){console.warn('Card cap migration will be saved on the next successful save.',error);}
+        try{LocalSave.write(STORAGE_KEY,compactAccount(loaded));window.CloudSaveSystem?.markDirty();}catch(error){console.warn('Card cap migration will be saved on the next successful save.',error);}
       }
+      // A different legacy save is left in place; only remove a verified
+      // duplicate of the authoritative account.
+      try{
+        const alias=LocalSave.read(LEGACY_STORAGE_KEYS[0]),legacy=parseStoredSave(alias);
+        if(legacy&&LocalSave.durability==='device'){
+          const other=normalizeState(legacy);other.migrations.cardLevelCap100=true;
+          if(window.OnlineUtils.stable(compactAccount(other))===window.OnlineUtils.stable(compactAccount(loaded)))LocalSave.retireLegacy();
+        }
+      }catch(_){}
       return loaded;
     }
 
     // One-way migration from the previous deployed key prevents progress wipes
     // when this new static storage namespace is introduced.
     for (const legacyKey of LEGACY_STORAGE_KEYS) {
-      const legacy = parseStoredSave(localStorage.getItem(legacyKey));
+      const legacy = parseStoredSave(LocalSave.read(legacyKey));
       if (!legacy) continue;
 
       const migrated = normalizeState(legacy);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        if(LocalSave.write(STORAGE_KEY,compactAccount(migrated))==='device')LocalSave.retireLegacy();
       } catch (migrationError) {
         console.warn("Save migration could not be written:", migrationError);
       }
@@ -1080,17 +1088,40 @@ function loadState() {
   }
 }
 
+function compactAccount(source, includeLast=true){
+  const clean={schemaVersion:SAVE_SCHEMA_VERSION};
+  for(const [key,fallback] of Object.entries(defaultState)){
+    if(['schemaVersion','weather','cardProgress','upgrades'].includes(key)||(!includeLast&&key==='lastResultId')||!hasOwn(source,key))continue;
+    const value=source[key];
+    if(value===fallback||value&&fallback&&typeof value==='object'&&typeof fallback==='object'&&Object.keys(value).length===Object.keys(fallback).length&&
+       window.OnlineUtils.stable(value)===window.OnlineUtils.stable(fallback))continue;
+    clean[key]=value;
+  }
+  // An Lv.1 / 0 EXP record can still mark a card as previously discovered
+  // after its last copy was sold.
+  if(Object.keys(source.cardProgress||{}).length)clean.cardProgress=source.cardProgress;
+  const upgrades=Object.entries(source.upgrades||{}).filter(([key,value])=>hasOwn(defaultState.upgrades,key)&&value!==defaultState.upgrades[key]);
+  if(upgrades.length)clean.upgrades=Object.fromEntries(upgrades);
+  const w=source.weather||{};
+  clean.weather=Object.fromEntries(['gameSeconds','lastRealTimestamp','lastSchedulerSecond','active'].map(key=>[key,w[key]]));
+  // The authoritative variant counts recreate the runtime inventory rows.
+  // Preserve a higher legacy inventory count if the two ever disagree.
+  const extra=Object.entries(source.inventory||{}).filter(([key,row])=>Number(row?.count)>Number(source.mutations?.[key]||0));
+  if(extra.length)clean.inventory=Object.fromEntries(extra.map(([key,row])=>[key,{cardId:row.cardId??row.id,mutationIds:row.mutationIds,count:row.count}]));
+  return clean;
+}
+
 function saveState(canonicalOwnership = false, progressChanged = true, context = null) {
   const simulationBlocked=isSimulationActive()&&!(context===AUTO_CHESS_REWARD_SAVE&&window.AutoChessView?.active&&!window.SandboxSystem?.active&&!window.PvPSystem?.active);
   if (window.ShopBulkSystem?.blocked || window.InfinitySystem?.blocked || isImportingSave || simulationBlocked || window.EquipmentSystem?.blocked || window.ExpFoodSystem?.blocked) return false;
   try {
     // Rolls already update all three canonical ownership stores together.
     if (!canonicalOwnership) syncOwnershipRecords();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    LocalSave.write(STORAGE_KEY, compactAccount(state));
     if(progressChanged)window.CloudSaveSystem?.markDirty();
     return true;
   } catch (error) {
-    console.warn("Save failed:", error);
+    if(Date.now()-lastLocalSaveWarning>60000){lastLocalSaveWarning=Date.now();console.warn('Could not save local progress.',error);}
     return false;
   }
 }
@@ -3049,7 +3080,7 @@ function rememberArenaTeam(key,team,size){
   const before=state.arenaTeams[key];if(!window.ArenaLoadouts.save(state.arenaTeams,key,team,size))return;
   try{
     // PvP selection is isolated: persist only this configuration field, not combat.
-    if(window.PvPSystem?.active){const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(!saved)throw Error('No local profile.');saved.arenaTeams=state.arenaTeams;localStorage.setItem(STORAGE_KEY,JSON.stringify(saved));window.CloudSaveSystem?.markDirty();}
+    if(window.PvPSystem?.active){const saved=JSON.parse(LocalSave.read(STORAGE_KEY)||'null');if(!saved)throw Error('No local profile.');saved.arenaTeams=state.arenaTeams;LocalSave.write(STORAGE_KEY,compactAccount(saved));window.CloudSaveSystem?.markDirty();}
     else if(!saveState(true))throw Error('Unable to save selected team.');
   }catch(error){if(before===undefined)delete state.arenaTeams[key];else state.arenaTeams[key]=before;console.warn(error.message);}
 }
@@ -4899,7 +4930,7 @@ function setSaveTransferStatus(message, failed = false) {
   if (status) { status.textContent = message; status.classList.toggle('is-error', failed); }
 }
 function buildCloudSaveBundle() {
-  if(window.InventorySystem.hasGodValleyReceipt&&!window.GodValleyRewards.recover().ok)throw new Error('Recover your paid opening in Storage before transferring this save.');
+  if(window.InventorySystem.hasGodValleyReceipt&&!window.GodValleyRewards.recover().ok)throw new Error('A previous opening could not be read. This backup was not changed.');
   if(window.InventorySystem.pendingHextech()&&!window.HextechSystem.recover().ok)throw new Error('Recover your paid Hextech reward in the Vault before transferring this save.');
   syncGameClockToNow(); refreshAchievements(); window.InventorySystem?.tick();
   if (![window.PenaltyStatsSystem.flush(),window.RiftSystem.flush(),window.PortalsSystem.flush(),window.ExpFoodSystem.flush(), window.InventorySystem.flush(), window.TowerSystem.flush(), window.AchievementSystem.flush(), window.TimeTrialSystem.flush(), window.RaidSystem.flush(), window.BossEventSystem.flush(), window.EvolutionSystem.flush(), window.EquipmentSystem.flush(), window.QuestSystem.flush(), window.QuestsSystem.flush(),window.SpookySystem.flush()].every(Boolean)) throw new Error('Your progress could not be saved. Please try again.');
@@ -4909,7 +4940,7 @@ function buildCloudSaveBundle() {
   // mirrored save, Auto Chess match or Sailing Sea state/settings.
   const boostWall=Date.now();
   for (const key of getGameSaveKeys().filter(key=>!LEGACY_STORAGE_KEYS.includes(key))) {
-    const value = localStorage.getItem(key);
+    const value = LocalSave.read(key);
     if (value !== null) {
       const record=window.BoostClockSystem.translate(key,JSON.parse(value),true,boostWall);
       storage[key]=record;
@@ -4917,25 +4948,7 @@ function buildCloudSaveBundle() {
   }
   const itemKey=window.InventorySystem.KEY;
   storage[itemKey]=window.InventorySystem.compactForCloud(storage[itemKey],[storage[window.EquipmentSystem.KEY]?.equipped]);
-  const main=storage[STORAGE_KEY],clean={schemaVersion:main.schemaVersion};
-  // Only omit defaults that normalizeState() recreates. Keep receipts,
-  // locked teams and non-default flags; inventory is derived from counts.
-  for(const [key,value] of Object.entries(defaultState)){
-    if(['schemaVersion','lastResultId','weather','cardProgress','upgrades'].includes(key)||!Object.hasOwn(main,key))continue;
-    const saved=main[key];
-    if(saved===value)continue;
-    if(saved&&value&&typeof saved==='object'&&typeof value==='object'&&Object.keys(saved).length===Object.keys(value).length&&
-        window.OnlineUtils.stable(saved)===window.OnlineUtils.stable(value))continue;
-    clean[key]=saved;
-  }
-  const progress=Object.entries(main.cardProgress||{}).filter(([,p])=>!(p?.level===1&&p.exp===0&&Object.keys(p).length===2));
-  if(progress.length)clean.cardProgress=Object.fromEntries(progress);
-  const upgrades=Object.entries(main.upgrades||{}).filter(([key,n])=>!Object.hasOwn(defaultState.upgrades,key)||n!==defaultState.upgrades[key]);
-  if(upgrades.length)clean.upgrades=Object.fromEntries(upgrades);
-  clean.weather=Object.fromEntries(['gameSeconds','lastRealTimestamp','lastSchedulerSecond','active'].map(key=>[key,main.weather[key]]));
-  const exceptional=Object.fromEntries(Object.entries(main.inventory||{}).filter(([key,row])=>Number(row.count)>Number(clean.mutations?.[key]||0)));
-  if(Object.keys(exceptional).length)clean.inventory=exceptional;
-  storage[STORAGE_KEY]=clean;
+  storage[STORAGE_KEY]=compactAccount(storage[STORAGE_KEY],false);
   // No exportedAt timestamp or duplicate Infinity metadata: that metadata is
   // already in its validated progression store. Compression retains all
   // meaningful quantities, relic rolls, pending receipts and locked encounters.
@@ -5098,19 +5111,19 @@ function parseCloudSaveBundle(text) {
   return result;
 }
 // Evolution changes a cloned save first; no live ownership changes before commit.
-function canEvolveNow() { return !window.InventorySystem.hasGodValleyReceipt&&!window.PenaltyView?.active && !window.PortalsSystem?.active && !window.ExpFoodSystem?.blocked && !window.EquipmentSystem?.blocked && !isSimulationActive() && !isImportingSave && !saveTransferBusy && !isBattleMatchActive() && window.EvolutionSystem.flush(); }
+function canEvolveNow() { return !window.PenaltyView?.active && !window.PortalsSystem?.active && !window.ExpFoodSystem?.blocked && !window.EquipmentSystem?.blocked && !isSimulationActive() && !isImportingSave && !saveTransferBusy && !isBattleMatchActive() && window.EvolutionSystem.flush(); }
 function prepareEquipmentCraft(recipe, selected) {
   if(!canEvolveNow()||state.currency<recipe.cost)throw Error('Finish the current battle or check VNĐ.');
   if(!saveState()||!window.InventorySystem.flush())throw Error('Unable to save before crafting.');
-  const mainBefore=localStorage.getItem(STORAGE_KEY),itemsBefore=localStorage.getItem(window.InventorySystem.KEY),original=state;
+  const mainBefore=LocalSave.read(STORAGE_KEY),itemsBefore=LocalSave.read(window.InventorySystem.KEY),original=state;
   let mainAfter;
   try{
-    state=JSON.parse(mainBefore);
+    state=normalizeState(JSON.parse(mainBefore));syncOwnershipRecords();
     recipe.cards.forEach((requirement,index)=>{
       const variant=getVariantEntries(requirement.cardId).find(v=>v.key===selected[index]?.key&&v.count>=requirement.quantity);
       if(!variant||!window.EquipmentSystem.matches(requirement,variant)||decrementOwnershipVariant(requirement.cardId,variant.key,requirement.quantity)!==requirement.quantity)throw Error('Required card variant is no longer available.');
     });
-    state.currency-=recipe.cost;syncOwnershipRecords();mainAfter=JSON.stringify(state);
+    state.currency-=recipe.cost;syncOwnershipRecords();mainAfter=JSON.stringify(compactAccount(state));
   }finally{state=original;window.RollPerformanceSystem?.invalidateOwnership();}
   const items=JSON.parse(itemsBefore),entry=items.items[recipe.id];
   if(!entry||entry.quantity>=Number.MAX_SAFE_INTEGER)throw Error('Equipment stack unavailable.');
@@ -5123,10 +5136,10 @@ function prepareEvolution(recipe, variantKey) {
   const variant = getVariantEntries(recipe.baseId).find(v => v.key === variantKey && v.count > 0);
   if (!variant || getCardLevelInfo(recipe.baseId).level < recipe.level || window.InventorySystem.quantity(recipe.itemId)<(recipe.itemCount||1)) throw new Error('Cần đúng biến thể Lv.100+ và vật phẩm tiến hóa.');
   if (!saveState() || !window.InventorySystem.flush()) throw new Error('Không thể lưu tiến độ hiện tại.');
-  const mainBefore = localStorage.getItem(STORAGE_KEY), itemsBefore = localStorage.getItem(window.InventorySystem.KEY), original = state;
+  const mainBefore = LocalSave.read(STORAGE_KEY), itemsBefore = LocalSave.read(window.InventorySystem.KEY), original = state;
   let mainAfter, resultLevel;
   try {
-    state = JSON.parse(mainBefore);
+    state = normalizeState(JSON.parse(mainBefore));syncOwnershipRecords();
     const targetKnown = Boolean(state.cardProgress[recipe.id]);
     resultLevel = targetKnown ? getCardLevelInfo(recipe.id).level : window.EvolutionSystem.resultLevel(recipe);
     if (getOwnedCardCount(recipe.id) >= Number.MAX_SAFE_INTEGER) throw Error('Target card storage is full.');
@@ -5137,7 +5150,7 @@ function prepareEvolution(recipe, variantKey) {
     if (!targetKnown) state.cardProgress[recipe.id] = {level:resultLevel,exp:0};
     state.achievementRewardReceipts['evolution_' + recipe.id] = true;
     // Equipment may only refer to copies that still exist after the sacrifice.
-    syncOwnershipRecords(); mainAfter = JSON.stringify(state);
+    syncOwnershipRecords(); mainAfter = JSON.stringify(compactAccount(state));
   } finally { state = original; }
   const items = JSON.parse(itemsBefore); items.items[recipe.itemId].quantity-=(recipe.itemCount||1);
   return {mainBefore,mainAfter,itemsBefore,itemsAfter:JSON.stringify(items),resultLevel};
@@ -6077,13 +6090,13 @@ window.ExpFoodSystem.configure({
   prepare:(id,rows,amount)=>{
     if(!canEvolveNow()||!isCardOwned(id)||getCardLevelInfo(id).maxed)throw Error('Choose an owned card below Lvl 100.');
     if(!saveState()||!window.InventorySystem.flush())throw Error('Unable to save current progress.');
-    const mainBefore=localStorage.getItem(STORAGE_KEY),itemsBefore=localStorage.getItem(window.InventorySystem.KEY);
-    const main=JSON.parse(mainBefore),items=JSON.parse(itemsBefore),card=getCardById(id);
+    const mainBefore=LocalSave.read(STORAGE_KEY),itemsBefore=LocalSave.read(window.InventorySystem.KEY);
+    const main=normalizeState(JSON.parse(mainBefore)),items=JSON.parse(itemsBefore),card=getCardById(id);
     for(const row of rows){if(!(items.items[row.id]?.quantity>=row.quantity))throw Error('Not enough EXP Food.');items.items[row.id].quantity-=row.quantity;}
     main.cardProgress ||= {};const progress=main.cardProgress[id] ||= {level:1,exp:0};
     const result=window.CardLevelSystem.grant(progress,card,amount);if(!result.gained)throw Error('No EXP can be gained.');
     main.experience=Math.min(Number.MAX_SAFE_INTEGER,(Number(main.experience)||0)+result.gained);
-    return{mainBefore,itemsBefore,mainAfter:JSON.stringify(main),itemsAfter:JSON.stringify(items),result};
+    return{mainBefore,itemsBefore,mainAfter:JSON.stringify(compactAccount(main)),itemsAfter:JSON.stringify(items),result};
   },
   onCommit:()=>{window.CloudSaveSystem?.markDirty();state=loadState();window.RollPerformanceSystem?.invalidateOwnership();syncOwnershipRecords();updateStats();renderPreview();renderCollection();renderAvailableCards();renderPotionInventory();}
 });
@@ -6099,7 +6112,7 @@ window.CardSkinSystem.configure({get:()=>state,equip:(cardId,skinId)=>{
  const previous={...state.equippedSkins};if(skinId)state.equippedSkins[cardId]=skinId;else delete state.equippedSkins[cardId];
  if(saveGame(AUTO_CHESS_REWARD_SAVE)){window.GameAudio?.play('card_equip','main');return true;}state.equippedSkins=previous;return false;
 },onChange:()=>{collectionNeedsRefresh=true;renderCollection();if(previewSelection)renderPreview();if(!isBattleMatchActive())renderBattleTeamSlots();window.AutoChessView?.render();}});
-window.HextechSystem.configure({get:()=>state,refresh:()=>{const saved=localStorage.getItem(STORAGE_KEY);if(saved)state=normalizeState(JSON.parse(saved));},owner:()=>window.CloudSaveSystem.activeUser?.uid||'local',mutations:rollMutations,
+window.HextechSystem.configure({get:()=>state,refresh:()=>{const saved=LocalSave.read(STORAGE_KEY);if(saved)state=normalizeState(JSON.parse(saved));},owner:()=>window.CloudSaveSystem.activeUser?.uid||'local',mutations:rollMutations,
  canBuy:()=>!window.PenaltyView?.active&&!window.PortalsSystem?.active&&!window.InfinitySystem?.active&&!window.SandboxSystem?.active&&!window.PvPSystem?.active&&!isBattleMatchActive()&&!isImportingSave&&!saveTransferBusy&&!window.ExpFoodSystem?.blocked&&!window.EquipmentSystem?.blocked&&!window.ShopBulkSystem?.blocked,
  grant:plan=>{
   if(state.hextechReceipt===plan.id)return true;const previous=JSON.parse(JSON.stringify(state));
@@ -6235,15 +6248,15 @@ async function applyCloudProgress(payload,options={}){
   const imported=parseCloudSaveBundle(await decodeCloudSaveText(payload));
   const gameKeys=getGameSaveKeys(),boostWall=Date.now(),records=Object.fromEntries(gameKeys.map(key=>[key,Object.hasOwn(imported,key)?JSON.stringify(window.BoostClockSystem.translate(key,JSON.parse(imported[key]),false,boostWall)):null]));
   if(options.canApply&&options.canApply()!==true)throw Error('Local progress changed before Cloud restore.');
-  const keys=[...gameKeys,window.CloudSaveSystem.META_KEY],previous=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)])),previousAutoRoll=isAutoRolling;
+  const keys=[...gameKeys,window.CloudSaveSystem.META_KEY],previous=Object.fromEntries(keys.map(key=>[key,LocalSave.read(key)])),previousAutoRoll=isAutoRolling;
   isImportingSave=true;isAutoRolling=false;clearCooldownExpiryTimer();clearAutoContinueBattleTimer();clearBattleTurnTimer();
   try{
-    localStorage.setItem(window.CloudSaveSystem.RESTORE_KEY,JSON.stringify({version:1,previous}));
-    for(const[key,value]of Object.entries(records)){if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}
+    LocalSave.write(window.CloudSaveSystem.RESTORE_KEY,{version:1,previous});
+    LocalSave.restore(records);
     if(options.meta)localStorage.setItem(window.CloudSaveSystem.META_KEY,JSON.stringify(options.meta));
     localStorage.removeItem(window.CloudSaveSystem.RESTORE_KEY);
   }catch(error){
-    let restored=true;for(const[key,value]of Object.entries(previous))try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}catch(_){restored=false;}
+    let restored=true;try{LocalSave.restore(previous);}catch(_){restored=false;}
     if(restored)localStorage.removeItem(window.CloudSaveSystem.RESTORE_KEY);
     isImportingSave=!restored;if(restored){isAutoRolling=previousAutoRoll;if(els.autoRollToggle)els.autoRollToggle.checked=previousAutoRoll;}else window.CloudSaveSystem.blockForRecovery('Storage unavailable. Reload to recover the interrupted manual restore.');
     throw Error(restored?'Cloud restore failed; local progress was recovered.':'Storage unavailable. Reload to recover the interrupted manual restore.');
@@ -6316,9 +6329,9 @@ function preparePortalCard(cardId,mutationIds){
   const card=getCardById(cardId);if(!card?.portalOnly)throw Error('Unknown Portal-exclusive reward.');
   if(!saveState(true))throw Error('Unable to save current progress.');
   const original=state;try{
-    state=JSON.parse(localStorage.getItem(STORAGE_KEY));const ids=normalizeCardMutations(mutationIds),key=canonicalVariantKey(cardId,ids);
+    state=normalizeState(JSON.parse(LocalSave.read(STORAGE_KEY)));syncOwnershipRecords();const ids=normalizeCardMutations(mutationIds),key=canonicalVariantKey(cardId,ids);
     state.unlocked[cardId]=getUnlockedCountById(cardId)+1;state.mutations[key]=(Number(state.mutations[key])||0)+1;
-    state.inventory[key]={id:cardId,cardId,mutationIds:ids,mutation:ids.join('+'),count:(Number(state.inventory[key]?.count)||0)+1};ensureCardProgress(cardId);return JSON.stringify(state);
+    state.inventory[key]={id:cardId,cardId,mutationIds:ids,mutation:ids.join('+'),count:(Number(state.inventory[key]?.count)||0)+1};ensureCardProgress(cardId);return JSON.stringify(compactAccount(state));
   }finally{state=original;window.RollPerformanceSystem.invalidateOwnership();}
 }
 window.PortalCombatView.configure({render:renderBattleStats,log:appendBattleLog,float:showBattleFloatingText,attack:animateBattleAttack,promote:animateBattlePromotion,lock:setBattleModalLock,
@@ -6576,13 +6589,11 @@ window.SailingSea.configure({
  onExit(){resumeGameRuntime();updateStats();}
 });
 document.getElementById('hubSailingButton')?.addEventListener('click',()=>window.SailingSea.open());
-function grantGodValleyCards(plan){
-  if(!window.GodValleyRewards.validPlan(plan))return false;
-  if(state.godValleyReceipt===plan.id)return true;
-  const openingPack=Boolean(window.GodValleyRewards.pack(plan.source)),previous=state,events=[],finishXp=new Set(),unlockAudio=[];
+function prepareGodValleyCards(plan){
+  if(state.godValleyReceipt===plan.id)return {record:compactAccount(state),apply(){}};
+  const openingPack=Boolean(window.GodValleyRewards.pack(plan.source)),events=[],finishXp=new Set(),unlockAudio=[];
   const draft={...state,unlocked:{...state.unlocked},mutations:{...state.mutations},inventory:{...state.inventory},cardProgress:structuredClone(state.cardProgress)};
-  if(openingPack&&draft.totalRolls>Number.MAX_SAFE_INTEGER-plan.rows.length)return false;
-  try{
+  if(openingPack&&draft.totalRolls>Number.MAX_SAFE_INTEGER-plan.rows.length)return null;
     for(const row of plan.rows){
       if(openingPack)draft.totalRolls++;
       if(row.kind==='card'){
@@ -6593,14 +6604,14 @@ function grantGodValleyCards(plan){
       }else if(row.kind==='miss')draft.lastResultId=null;
       if(openingPack)events.push({id:String(draft.totalRolls),startedAt:plan.startedAt,weatherIds:plan.weatherIds,cardId:row.kind==='card'?row.id:null,mutationIds:row.mutationIds||[]});
     }
-    draft.godValleyReceipt=plan.id;state=draft;
-    if(!saveState(true))throw Error('Save unavailable.');
-  }catch(_){state=previous;window.RollPerformanceSystem.invalidateOwnership();return false;}
-  // Derived quests and visuals must never cause a paid opening to roll again.
-  for(const id of finishXp)window.TimeTrialSystem?.clearXpCarry(id);
-  for(const event of events)window.QuestSystem.record('roll',event);
-  if(unlockAudio.length)window.DropAudioSystem?.revealRoll(unlockAudio.sort((a,b)=>b.chance-a.chance)[0],true);
-  return true;
+  draft.godValleyReceipt=plan.id;
+  return {record:compactAccount(draft),apply(){
+    state=draft;window.RollPerformanceSystem.invalidateOwnership();
+    // Derived quests and visuals are outside the atomic reward delivery.
+    for(const id of finishXp)window.TimeTrialSystem?.clearXpCarry(id);
+    for(const event of events)window.QuestSystem.record('roll',event);
+    if(unlockAudio.length)window.DropAudioSystem?.revealRoll(unlockAudio.sort((a,b)=>b.chance-a.chance)[0],true);
+  }};
 }
 function refreshGodValley(){
   if(window.ChristmasView?.active||window.WinterCapsule?.active)window.ChristmasView.changed();
@@ -6612,7 +6623,7 @@ window.GodValleyRewards.configure({
   canOpen:()=>canEvolveNow()&&!window.SailingSea?.active&&!window.BallArena?.active&&!window.InstantPack?.active&&!window.HextechSystem?.active,
   prepare:()=>{syncGameClockToNow();return window.EvolutionSystem.flush();},roll:drawCardFromPool,
   mutations:()=>rollMutations().map(m=>m.id),weather:()=>getActiveWeatherDefinitions().map(w=>w.id),
-  grant:grantGodValleyCards,changed:refreshGodValley
+  prepareCards:prepareGodValleyCards,changed:refreshGodValley
 });
 window.InstantPack.configure({changed:renderPotionInventory});
 window.ChristmasEvent.configure({
@@ -6632,7 +6643,7 @@ window.ChristmasView.configure({
 });
 if(window.InventorySystem.hasGodValleyReceipt)window.GameStartup.ready(()=>{
   const result=window.GodValleyRewards.recover();
-  if(!result.ok)window.ShopBulkSystem.notify(result.message);
+  if(!result.ok||result.plan)window.ShopBulkSystem.notify(result.message||'Rewards from your previous opening are now in Storage.');
 });
 window.giveTreasureChests=(count=5)=>{
   if(!canEvolveNow()||!Number.isSafeInteger(count)||count<1)return false;
@@ -6658,7 +6669,7 @@ window.AutoChessView.configure({
   const grants=[{id:'star_orb',quantity:rewards.orbs.total},...(rewards.gems?[{id:'gems',quantity:rewards.gems}]:[])];
   const receipt='autochess_'+match.id,accountPaid=state.achievementRewardReceipts?.[receipt]===true;
   if(!accountPaid&&(state.currency>Number.MAX_SAFE_INTEGER-rewards.vnd.total||state.experience>Number.MAX_SAFE_INTEGER-(rewards.exp||0)))return false;
-  let itemsPaid=false;try{itemsPaid=JSON.parse(localStorage.getItem(window.InventorySystem.KEY)||'null')?.receipts?.['ac_'+match.id]==='placement_v2';}catch(_){return false;}
+  let itemsPaid=false;try{itemsPaid=JSON.parse(LocalSave.read(window.InventorySystem.KEY)||'null')?.receipts?.['ac_'+match.id]==='placement_v2';}catch(_){return false;}
   if(!itemsPaid&&grants.some(row=>window.InventorySystem.quantity(row.id)>Number.MAX_SAFE_INTEGER-row.quantity))return false;
   if(!window.InventorySystem.transactOnce('ac_'+match.id,'placement_v2',grants))return false;
   if(accountPaid){

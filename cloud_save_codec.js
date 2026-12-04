@@ -47,6 +47,30 @@
   if(!code.startsWith(PREFIX))return code;
   return bytesToBase64(await gunzip(base64Bytes(code.slice(PREFIX.length))));
  }
+ // Synchronous, local-only transport for atomic Web Storage writes. The
+ // versioned prefix is distinct from protected Cloud/backup codes.
+ const LOCAL_PREFIX='aclocal1:',decoder=new TextDecoder('utf-8',{fatal:true});
+ const isLocalPacked=raw=>typeof raw==='string'&&raw.startsWith(LOCAL_PREFIX);
+ function packLocal(raw){
+  if(isLocalPacked(raw)||raw.length<4096||!host.CloudGzipFallback)return raw;
+  const bytes=encoder.encode(raw);
+  if(bytes.length>MAX_RAW)return raw;
+  const packed=LOCAL_PREFIX+bytesToBase64(host.CloudGzipFallback().gzip(bytes,{level:3}));
+  return packed.length<raw.length?packed:raw;
+ }
+ function unpackLocal(raw){
+  if(!isLocalPacked(raw))return raw;
+  const bytes=base64Bytes(raw.slice(LOCAL_PREFIX.length));
+  if(bytes.length<18||bytes[0]!==31||bytes[1]!==139||bytes[2]!==8)throw Error('Invalid local save.');
+  const expected=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(bytes.length-4,true);
+  if(expected>MAX_RAW)throw Error('Local save exceeds the safe decoded size.');
+  const {Inflate}=host.CloudGzipFallback(),inflater=new Inflate({windowBits:31,chunkSize:32768}),out=boundedChunks(expected);
+  inflater.onData=chunk=>out.push(chunk);
+  if(!inflater.push(bytes,true)||inflater.err||inflater.strm.avail_in!==0)throw Error('Invalid local save.');
+  const result=out.finish();
+  if(result.length!==expected)throw Error('Invalid local save length.');
+  return decoder.decode(result);
+ }
  // One canonical integer for the stack; the image, name and lock state come
  // from the local item registry. Accept older full-stack saves without doubling.
  const INVENTORY_KEY='anime_card_rng_items_v1',TREASURE_ID='treasure_chest';
@@ -70,5 +94,5 @@
  // Use only progression for comparison. The live clock still travels in a
  // snapshot, but changing weather/time alone must not produce a cloud write.
  function progression(bundle,summary,mainKey){const storage={...bundle.storage};if(Object.hasOwn(storage,INVENTORY_KEY))storage[INVENTORY_KEY]=compactInventory(storage[INVENTORY_KEY]);const main={...storage[mainKey]};delete main.weather;delete main.lastResultId;storage[mainKey]=main;return host.OnlineUtils.stable({storage,summary});}
- host.CloudSaveCodec=Object.freeze({pack,unpack,size,compactInventory,progression,MAX_CLOUD_BYTES,MAX_CODE});
+ host.CloudSaveCodec=Object.freeze({pack,unpack,packLocal,unpackLocal,isLocalPacked,size,compactInventory,progression,MAX_CLOUD_BYTES,MAX_CODE});
 })(window);

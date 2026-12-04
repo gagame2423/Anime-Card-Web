@@ -53,15 +53,14 @@
   function validSave(value) { return value?.version === 1 && value.pending === null; }
   function recover() {
     try {
-      const record = JSON.parse(host.localStorage.getItem(KEY) || 'null');
+      const record = JSON.parse(host.LocalSaveSystem.read(KEY) || 'null');
       if (record?.pending) {
         const p = record.pending;
         if (record.version !== 1 || typeof p.mainBefore !== 'string' || typeof p.itemsBefore !== 'string' || !JSON.parse(p.mainBefore)?.schemaVersion || !JSON.parse(p.itemsBefore)?.items) return false;
-        host.localStorage.setItem(MAIN_KEY,p.mainBefore);
-        host.localStorage.setItem(host.InventorySystem.KEY,p.itemsBefore);
+        host.LocalSaveSystem.commit({[MAIN_KEY]:p.mainBefore,[host.InventorySystem.KEY]:p.itemsBefore});
         host.InventorySystem.reload();
       }
-      host.localStorage.setItem(KEY,JSON.stringify({ version:1,pending:null }));
+      host.LocalSaveSystem.write(KEY,JSON.stringify({ version:1,pending:null }));
       return true;
     } catch (_) { return false; }
   }
@@ -73,10 +72,9 @@
     catch (e) { return {ok:false,message:e.message}; }
     const pending = { mainBefore:plan.mainBefore,itemsBefore:plan.itemsBefore };
     try {
-      host.localStorage.setItem(KEY,JSON.stringify({version:1,pending}));
-      host.localStorage.setItem(host.InventorySystem.KEY,plan.itemsAfter);
-      host.localStorage.setItem(MAIN_KEY,plan.mainAfter);
-      host.localStorage.setItem(KEY,JSON.stringify({version:1,pending:null}));
+      host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending}));
+      host.LocalSaveSystem.commit({[MAIN_KEY]:plan.mainAfter,[host.InventorySystem.KEY]:plan.itemsAfter});
+      host.LocalSaveSystem.write(KEY,JSON.stringify({version:1,pending:null}));
       host.InventorySystem.reload();
       try { bridge.onCommit?.(); } catch(error) { host.console?.warn('Evolution saved; UI refresh failed.',error); }
       return {ok:true,message:`Đã tiến hóa thành ${recipe.name} • Lv.${plan.resultLevel ?? resultLevel(recipe)} • giữ nguyên mutation.`};
@@ -228,5 +226,5 @@
     return true;
   }
   const recovered = recover(); register();
-  host.EvolutionSystem=Object.freeze({KEY,RECIPES,MATERIALS,getBaseCardId,eligibilityLineage,recovered,validSave,recover,register,evolve,recipesFor,resultLevel,inspect,open,close,refresh:paint,get active(){return Boolean(selection);},get ready(){return Boolean(ui);},flush:()=>{try{return validSave(JSON.parse(host.localStorage.getItem(KEY)));}catch(_){return false;}},reset:()=>{host.localStorage.removeItem(KEY);recover();register();},configure:options=>{bridge=options||{};mount();}});
+  host.EvolutionSystem=Object.freeze({KEY,RECIPES,MATERIALS,getBaseCardId,eligibilityLineage,recovered,validSave,recover,register,evolve,recipesFor,resultLevel,inspect,open,close,refresh:paint,get active(){return Boolean(selection);},get ready(){return Boolean(ui);},flush:()=>{try{return validSave(JSON.parse(host.LocalSaveSystem.read(KEY)));}catch(_){return false;}},reset:()=>{host.localStorage.removeItem(KEY);recover();register();},configure:options=>{bridge=options||{};mount();}});
 })(window);

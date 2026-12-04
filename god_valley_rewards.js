@@ -1,5 +1,5 @@
-/* A paid opening is stored with its item debit. Card delivery is idempotent
-   against the main save's receipt, so reload never rerolls or spends twice. */
+/* Treasure, Instant Packs and Winter Capsules share one atomic commit.
+   A legacy paid opening can be replayed from its original receipt. */
 (function(host){
  'use strict';
  const PACK_ART='assets/items/instantpack.png',CHEST='treasure_chest';
@@ -63,16 +63,29 @@
    return Boolean(pool&&Number.isInteger(r.quantity)&&r.quantity>=pool.min&&r.quantity<=pool.max);
   });
  }
- function settle(plan){
-  if(!plan)return {ok:true,plan:null};
-  if(!validPlan(plan))return {ok:false,message:'This paid opening needs a compatible game version. Its receipt is still saved.'};
-  try{
-   if(bridge.grant?.(plan)!==true||!host.InventorySystem.finishGodValley(plan.id))return {ok:false,message:'Your rewards are saved in the opening receipt. Retry to complete delivery.'};
-  }catch(_){return {ok:false,message:'Your opening receipt is safe. Retry when local saving is available.'};}
-  try{bridge.changed?.();}catch(error){host.console.warn('Rewards saved; display refresh failed.',error);}
-  return {ok:true,plan};
+ function settle(plan,paid){
+  if(!validPlan(plan))return {ok:false,message:paid?'This previous opening needs a compatible game version. Its original data was kept.':'This loot pool could not be read. No item was used.'};
+  const S=host.LocalSaveSystem,I=host.InventorySystem;
+  const items=I.draftGodValley(plan,paid),cards=bridge.prepareCards?.(plan);
+  if(!items||!cards)return {ok:false,message:'Reward storage is full. No new item was used.'};
+  let durability;
+  try{durability=S.commit({[S.MAIN]:cards.record,[I.KEY]:I.localRecord(items)},paid);}
+  catch(_){return {ok:false,message:'This browser could not save the opening. No item was used.'};}
+  I.commitGodValley(items);
+  try{cards.apply();}catch(error){host.console.warn('Opening delivered; a bonus display could not update.',error);}
+  host.CloudSaveSystem?.markDirty();
+  try{bridge.changed?.();}catch(error){host.console.warn('Opening delivered; display refresh failed.',error);}
+  const message=durability==='tab'?'Rewards are in Storage and saved in this tab. Keep it open until device saving is available.':
+    durability==='memory'?'Previous rewards are available for this visit. The original opening is kept until device saving is available.':'';
+  return {ok:true,plan,durability,message};
  }
- function recover(){return settle(host.InventorySystem.pendingGodValley());}
+ function recover(){
+  const pending=host.InventorySystem.pendingGodValley();
+  if(!pending)return {ok:true,plan:null};
+  try{return settle(pending,true);}
+  catch(_){return {ok:false,message:'A previous opening could not be read. Its original data was kept.'};}
+ }
+ function hasPending(source){return host.InventorySystem.pendingGodValley()?.source===source;}
  function open(source,count=1){
   if(busy)return {ok:false,message:'An opening is already in progress.'};
   busy=true;
@@ -81,7 +94,7 @@
    // Recover an already paid opening without spending again. The UI can
    // present that result only when the requested container matches it.
    if(pending){
-    const result=settle(pending);
+    const result=settle(pending,true);
     if(!result.ok||pending.source===source)return result;
     return {ok:false,message:'Previous rewards recovered. Press Open again to use this item.'};
    }
@@ -90,8 +103,7 @@
    if(![1,5].includes(cost)||host.InventorySystem.quantity(source)<cost)return {ok:false,message:'Not enough items for this opening.'};
    if(bridge.prepare?.()===false)return {ok:false,message:'Unable to save progress. No item was used.'};
    const plan=rawPlan(source,cost);
-   if(!validPlan(plan)||!host.InventorySystem.beginGodValley(plan))return {ok:false,message:'Unable to save the opening. No item was used.'};
-   return settle(plan);
+   return settle(plan,false);
   }catch(error){host.console.warn('Opening could not be completed.',error);return {ok:false,message:'Unable to open this item. Check Storage and try again.'};}
   finally{busy=false;}
  }
@@ -111,6 +123,6 @@
   }
   return {kind:'miss',title:'No Card',subtitle:'Standard roll missed',quantity:1};
  }
- host.GodValleyRewards=Object.freeze({CHEST,PACK_ART,PACKS,TABLE,TOTAL,pack,percent,isItem,pickSlot,validPlan,recover,open,display,
+ host.GodValleyRewards=Object.freeze({CHEST,PACK_ART,PACKS,TABLE,TOTAL,pack,percent,isItem,pickSlot,validPlan,hasPending,recover,open,display,
   configure(options){bridge=options||{};}});
 })(window);

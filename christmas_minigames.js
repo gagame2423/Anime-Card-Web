@@ -10,32 +10,53 @@
   const definitions=[
     {
       id:'silent-night',title:'Silent Night Delivery',tag:'STEALTH',glyph:'✧',palette:'#ffbd8f',blurb:'Deliver every present and get back up the chimney without waking the house.',
-      controls:'WASD / arrows or joystick to move. Hold Shift or toggle Sneak. Use 1–4 or the hotbar. Takedown: 5.',
-      tips:'Blue shadows and furniture conceal you. Sprinting leaves tracks and noise. At Danger 5 the house locks down. Interact at a tree, locked gate, or chimney.',
-      actions:[['cookie','1','Milk & Cookies'],['bell','2','Sleep Bell'],['cloak','3','Shadow Cloak'],['interact','4','Deliver / Pick Lock'],['sneak','','Sneak'],['takedown','5','Takedown']],
+      win:'Win a house by delivering every gift and climbing out through the chimney. Bank delivered gifts any time with End Run.',
+      briefing:[
+        ['Sneak past the patrols','Move with WASD, the arrow keys or the joystick. Hold Shift or tap Sneak. Avoid the striped red cones and hide in dark blue shadows or behind furniture. Danger 5 locks the house down.'],
+        ['Give every tree a present','Walk up to each marked Christmas tree and press Space or tap Action. Deliver all 3–5 gifts. Use the same action at a locked door; Milk & Cookies (1), Sleep Bell (2) and Shadow Cloak (3) help you slip past guards.'],
+        ['Return to the chimney and climb out','Follow the glowing EXIT arrow back to the chimney where you started. Stand next to it and press Space or tap Action to climb out and win. You get an escape bonus and can continue to another house.']
+      ],
+      actions:[['cookie','1','Milk & Cookies'],['bell','2','Sleep Bell'],['cloak','3','Shadow Cloak'],['interact','Space / 4','Action'],['sneak','','Sneak'],['takedown','5','Takedown']],
       perks:[['cunning',['Mastermind','Cartoon','AntiHero'],'−25% guard vision range; reveal trees and keys through walls.'],['takedown',['Brutal','Villain'],'One silent takedown from behind per run.'],['ghost',['Unhuman'],'+40% movement in shadow; invisible to dogs.'],['charity',['Hero','Supporter'],'+25% Candy Canes for a successful escape.']]
     }, {
       id:'avalanche-surfer',title:'Avalanche Surfer',tag:'DOWNHILL',glyph:'⮝',palette:'#83e7ff',blurb:'Carve down three endless lanes, dodge the avalanche and grab track pickups.',
-      controls:'A/D or arrows to change lanes; W, Up or Space to jump; S or Down to slide. Swipe or use the touch controls.',
-      tips:'Jump over logs, boulders and snowbanks. Slide under branches or icicles. Dodge snowballs. Collect the Candy Magnet, Rocket Sled and Frost Shield.',
+      win:'This route is endless. Reach 500 points for a completed run; longer runs earn more Candy Canes. End Run banks your score before a crash.',
+      briefing:[
+        ['Find a free lane','Press A / D or Left / Right, swipe sideways, or tap a lane button. Change lanes to avoid rolling snowballs.'],
+        ['Jump high or duck low','Press W, Up or Space (swipe up or tap Jump) over logs, boulders and snowbanks. Press S or Down (swipe down or tap Slide) under branches and icicles.'],
+        ['Follow Candy Canes and power-ups','A Candy Magnet pulls nearby canes toward you. A Rocket Sled protects you for five seconds. A Frost Shield absorbs one crash. Keep riding for more distance and a higher score.']
+      ],
       actions:[['left','←','Left'],['jump','↑','Jump'],['slide','↓','Slide'],['right','→','Right']],
       perks:[['doubleJump',['Cartoon','AntiHero'],'Double jump while airborne.'],['smash',['Brutal','Titan'],'Smash through one crash per run.'],['magnet',['Supporter','Hero'],'+50% magnet radius and +20% Candy Canes from pickups.'],['boost',['Electric'],'+15% speed and score multiplier scaling.']]
     }, {
       id:'snowball-blitz',title:'Snowball Blitz',tag:'SURVIVAL',glyph:'❄',palette:'#acccff',blurb:'Defend the frozen lake with snowballs. Krampus leads every fifth wave.',
-      controls:'WASD / arrows or joystick to move. Aim and hold the mouse on the lake, or toggle Auto Fire (Space).',
-      tips:'Circle the ice edge and collect fallen power-ups. Barricades stop enemies, and picked-up Rapid Throw, Triple Shot, and Blast boost your snowballs.',
+      win:'Defeat at least one enemy for a completed run. Survive each wave, beat Krampus every fifth wave and bank your score whenever you are ready.',
+      briefing:[
+        ['Keep moving on the lake','Use WASD, the arrow keys or the joystick. Circle crowds and avoid enemy hits and projectiles.'],
+        ['Throw snowballs at enemies','Aim and hold the mouse on the ice, or press Space / tap Auto Fire to track the closest enemy. Defeat every foe in a wave to advance.'],
+        ['Collect upgrades and take on Krampus','Walk over the drops to pick up Triple Spread Shot, a Giant Explosive Snowball, an Ice Barricade or Rapid Throw. Prepare for a Krampus boss every fifth wave.']
+      ],
       actions:[['fire','Space','Auto Fire']],
       perks:[['blast',['Fire','Brutal'],'Snowballs explode for splash damage.'],['pierce',['Electric','Swordsman'],'+40% throw rate and pierce one extra enemy.'],['chill',['Villain','Unhuman'],'Hits slow enemies by 50%.'],['regen',['Water','Holy'],'Recover health and shield between waves.']]
     }, {
       id:'north-pole-rush',title:'North Pole Rush',tag:'WORKSHOP',glyph:'▣',palette:'#ffd286',blurb:'Read sleigh orders, grab toys from the conveyor, wrap, tie and deliver.',
-      controls:'WASD / arrows, joystick, or click/tap a station to move. Space or Action interacts. Shift to dash, Q to discard.',
-      tips:'Select an order, pick up its toy at the belt, match the paper color, tie the ribbon, then load the sleigh. Action near a goblin kicks it away.',
+      win:'Fill at least one order for a completed run. Consecutive deliveries build a combo; the run ends after five expired orders.',
+      briefing:[
+        ['Read the order and grab its toy','Select an order at the top. Move with WASD, arrows or the joystick, then use Space / Action at Toy Pickup. You can also click or tap a station to walk there and use it.'],
+        ['Wrap the toy in the requested color','Take the toy to the Red, Green or Gold Paper table shown on the order. Mastermind agents skip this step when the right toy is picked up.'],
+        ['Tie the ribbon and load the sleigh','Use the Ribbon station, then Load Sleigh before the order expires. Follow the guide arrow to the next station.'],
+        ['Clear any Grinch jam','When the arrow points to a goblin, get close and use Space / Action to kick it away. Shift / Dash closes the gap. Q / Discard drops the wrong toy.']
+      ],
       actions:[['interact','Space','Action'],['dash','Shift','Dash'],['discard','Q','Discard']],
       perks:[['planned',['Mastermind'],'The correct paper step is done when you collect an ordered toy.'],['knock',['Swordsman','Brutal'],'One dash or touch clears a Grinch Goblin.'],['patience',['Captain','Supporter'],'+30% order time and +20% Candy Cane combo tips.']]
     }, {
       id:'sleigh-drop',title:'Sleigh Drop',tag:'FLIGHT',glyph:'✦',palette:'#c3b9ff',blurb:'Read the wind, avoid hazards and thread gifts into village chimneys.',
-      controls:'W/S, Up/Down, or the joystick to change altitude. Space or tap the sky to drop. E for Gift Barrage (Pirates).',
-      tips:'Gifts carry momentum. Lead each chimney and adjust for wind. A missed chimney resets your combo. Dodge fireworks and Grinch zeppelins.',
+      win:'Land at least one present for a completed run. Consecutive chimney hits grow your combo; a missed chimney resets it.',
+      briefing:[
+        ['Fly above the village','Use W / S, Up / Down, the joystick or the Rise and Descend buttons. Dodge fireworks and Grinch zeppelins.'],
+        ['Read the wind and lead the chimney','Check the wind gauge. Gifts drift while they fall, so aim ahead of the chimney and adjust your altitude or release time.'],
+        ['Drop a gift right into the opening','Press Space, tap the sky or tap Drop Gift. Pirates can press E / Gift Barrage to launch three gifts. Chain chimney hits, then use End Run to bank your Candy Canes.']
+      ],
       actions:[['rise','↑','Rise'],['sink','↓','Descend'],['drop','Space','Drop Gift'],['barrage','E','Gift Barrage']],
       perks:[['preview',['Mastermind'],'See the predicted ballistic arc.'],['barrage',['Pirate'],'Drop three spread gifts with Gift Barrage; recharges in 4 seconds.'],['homing',['Hero','Holy'],'Wider chimney targets with a soft magnetic pull.']]
     }
@@ -85,6 +106,20 @@
     function path(){ctx.beginPath();ctx.moveTo(0,size*.55);ctx.lineTo(0,-size*.24);ctx.arc(size*.25,-size*.24,size*.25,Math.PI,TAU);}
     path();ctx.strokeStyle='#fff6ee';ctx.stroke();ctx.setLineDash([size*.16,size*.14]);ctx.strokeStyle='#d84b66';ctx.lineCap='butt';ctx.stroke();ctx.restore();
   }
+  function guideArrow(ctx,x,y,caption,time,reduce=false){
+    const lift=reduce?0:Math.sin(time*4.8)*5,tip=y-32+lift;
+    ctx.save();ctx.lineWidth=2;
+    circle(ctx,x,y,20+(reduce?0:(1+Math.sin(time*4.8))*2),null,'#ffe394');
+    ctx.beginPath();ctx.moveTo(x,tip);ctx.lineTo(x-12,tip-14);ctx.lineTo(x-5,tip-14);ctx.lineTo(x-5,tip-24);
+    ctx.lineTo(x+5,tip-24);ctx.lineTo(x+5,tip-14);ctx.lineTo(x+12,tip-14);ctx.closePath();
+    fill(ctx,'#ffdb70');ctx.strokeStyle='#352321';ctx.stroke();
+    if(caption){
+      ctx.font='750 13px system-ui, sans-serif';
+      const width=Math.ceil(ctx.measureText(caption).width)+20,labelX=clamp(x,width/2+8,W-width/2-8),labelY=tip-40;
+      rounded(ctx,labelX-width/2,labelY-9,width,19,5,'#171f2df5','#ffdb70');text(ctx,caption,labelX,labelY,13,'#fff3b6','center');
+    }
+    ctx.restore();
+  }
   function portrait(ctx,image,x,y,r,accent) {
     circle(ctx,x,y+3,r+3,'#07122280');circle(ctx,x,y,r+2,accent);
     ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.clip();ctx.fillStyle='#223e56';ctx.fillRect(x-r,y-r,r*2,r*2);
@@ -114,5 +149,5 @@
     for(let i=list.length-1;i>=0;i--){const p=list[i];p.t-=dt;if(p.t<=0){list.splice(i,1);continue;}ctx.globalAlpha=Math.min(1,p.t*2);text(ctx,p.label,p.x,p.y-(1.15-p.t)*30,14,p.color,'center');}
     ctx.globalAlpha=1;
   }
-  host.ChristmasMinigames=Object.freeze({W,H,STEP,modes,register,create,perks,clamp,near,distances,heading,randSeed,rounded,circle,text,gift,tree,cane,portrait,follow,aimKeys,particles,snowfall,pop,floaters});
+  host.ChristmasMinigames=Object.freeze({W,H,STEP,modes,register,create,perks,clamp,near,distances,heading,randSeed,rounded,circle,text,gift,tree,cane,guideArrow,portrait,follow,aimKeys,particles,snowfall,pop,floaters});
 })(window);

@@ -449,10 +449,10 @@
   }catch(_){return false;}
  }
  function save(s){
-  try{host.localStorage.setItem(KEY,JSON.stringify(s));return true;}catch(_){return false;}
+  try{host.LocalSaveSystem.write(KEY,{...s,logs:s.logs.slice(-60)});return true;}catch(_){return false;}
  }
  function load(){
-  try{const raw=host.localStorage.getItem(KEY);if(!raw)return {state:null,error:null};const s=JSON.parse(raw);if(!validate(s))return {state:null,error:'The saved voyage could not be read. Start a new voyage to replace it.'};prepareTreasure(s);return {state:s,error:null};}
+  try{const raw=host.LocalSaveSystem.read(KEY);if(!raw)return {state:null,error:null};const s=JSON.parse(raw);if(!validate(s))return {state:null,error:'The saved voyage could not be read. Start a new voyage to replace it.'};prepareTreasure(s);if(s.logs.length>60){s.logs=s.logs.slice(-60);save(s);}return {state:s,error:null};}
   catch(_){return {state:null,error:'The saved voyage could not be loaded.'};}
  }
  host.SailingRules=Object.freeze({KEY,VERSION,DAY_SECONDS,DAY_LIMIT,STEP,CAP,UPGRADES,TREASURE_REWARDS,ROLE_NAMES,treasureReward,create,load,save,validate,player,get,survivors,ranking,cap,room,claimed,alive,isBusy,repairLocked,crewReady,log,chooseCaptain,wanted,advanceClock,increaseDifficulty,updateLock,dock,undock,contested,capture,canUpgrade,upgrade,craft,equip,recovery,hazard,ambush,beginEncounter,deploy,startFight,settlePlayer,settle,flee,continueReport,pickRecruit,resolveRecruit,damageShip,sink,checkVictory,finish,queueBot,settleBots,stepWorld,clock});
